@@ -66,6 +66,17 @@ importers:
 
   packages/domain: {}
 
+  packages/portfolio: {}
+
+  packages/publication:
+    dependencies:
+      '@nse/domain':
+        specifier: workspace:*
+        version: link:../domain
+      '@nse/rights':
+        specifier: workspace:*
+        version: link:../rights
+
   packages/rights: {}
 
   workers/scheduler:
