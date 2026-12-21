@@ -23,13 +23,8 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: 22.23.1
-      - run: pnpm install --no-frozen-lockfile
-      - run: base64 -w 3000 pnpm-lock.yaml | sed 's/^/LOCK_PART:/'
-      - uses: actions/upload-artifact@v4
-        with:
-          name: pnpm-lock-${{ github.sha }}
-          path: pnpm-lock.yaml
-          if-no-files-found: error
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
       - run: pnpm audit --audit-level high
       - run: pnpm typecheck
       - run: pnpm test
