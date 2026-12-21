@@ -12,7 +12,7 @@ afterEach(() => {
 it("opens dated evidence and a routed dossier from keyboard search", () => {
   render(<App />);
   fireEvent.keyDown(window, {key: "/"});
-  const input = screen.getByRole("combobox");
+  const input = screen.getByRole("combobox", {name: "Company search"});
   expect(document.activeElement).toBe(input);
   fireEvent.change(input, {target: {value: "deltabank"}});
   fireEvent.keyDown(input, {key: "Enter"});
@@ -38,7 +38,7 @@ it("opens dated evidence and a routed dossier from keyboard search", () => {
 it("filters industries, opens companies and restores focus", () => {
   render(<App />);
   fireEvent.change(screen.getByLabelText("Sector"), {target: {value: "Finance"}});
-  expect(screen.queryByText("LUMEN")).toBeNull();
+  expect(screen.queryByRole("button", {name: /^LUMEN/})).toBeNull();
   const cell = screen.getByRole("button", {name: /^DELTABANK/});
   cell.focus();
   fireEvent.click(cell);
@@ -66,7 +66,7 @@ it("keeps portfolio access isolated from the web interface", () => {
 
 it("resolves company names and links to dated evidence", () => {
   render(<App />);
-  const input = screen.getByRole("combobox");
+  const input = screen.getByRole("combobox", {name: "Company search"});
   fireEvent.change(input, {target: {value: "Lumen Logic"}});
   fireEvent.keyDown(input, {key: "Enter"});
   const panel = screen.getByRole("dialog");
