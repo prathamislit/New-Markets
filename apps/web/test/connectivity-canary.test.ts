@@ -1,16 +1,13 @@
 import {expect, test} from "vitest";
-import {handleCanaryRequest} from "../api/connectivity-canary.ts";
-import type {runConnectivityCanary} from "../../../scripts/connectivity-canary.ts";
+import {handleCanaryRequest, type discoverEndpoint} from "../api/connectivity-canary.ts";
 
 const request = new Request("https://preview.example/api/connectivity-canary");
 let calls = 0;
-const stub = (async () => {
+const stub = (async (endpoint) => {
   calls++;
-  return {runtime: "vercel-preview", revision: "abc", checkedAt: "2026-12-20T00:00:00Z", endpoints: [
-    {endpoint: "cm", discovery: {status: "available", toolCount: 1, latencyMs: 2}, observation: {status: "rights-unverified", detail: "No grant"}},
-    {endpoint: "bhavcopy", discovery: {status: "available", toolCount: 1, latencyMs: 3}, observation: {status: "unsupported", detail: "Schema unavailable"}},
-  ]};
-}) as typeof runConnectivityCanary;
+  return {endpoint:endpoint.name, discovery:{status:"available",toolCount:1,latencyMs:2},
+    observation:{status:endpoint.name === "cm" ? "rights-unverified" : "unsupported", detail:"No observation attempted"}};
+}) as typeof discoverEndpoint;
 
 test("canary cannot execute outside the enabled preview", async () => {
   calls = 0;
