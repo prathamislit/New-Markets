@@ -1,0 +1,137 @@
+import assert from "node:assert/strict";
+import { test } from "node:test";
+import { checkBhavcopyObservation, checkCmObservation, collectCompany } from "../src/index.ts";
+
+const issuer = {
+  id: "synthetic-infy",
+  symbol: "INFY",
+  companyName: "Synthetic Infosys fixture",
+  industry: "IT",
+  effectiveFrom: "2026-01-01",
+};
+const retrievedAt = new Date("2026-11-23T05:04:00Z");
+const quote = {
+  updatedAt: "2026-11-23T05:03:30.012345678Z",
+  stock: { symbol: "INFY", series: "EQ", lastTradedPrice: 1371, latestTimestamp: "2026-11-23 10:33:00" },
+};
+const rights = {
+  termsUrl: "https://mock.example/terms",
+  reviewedOn: "2026-11-23",
+  collection: false,
+  publication: false,
+} as const;
+
+function transport(payload: unknown): typeof fetch {
+  return async (_, init) => {
+    const request = JSON.parse(String(init?.body));
+    switch (request.method) {
+      case "initialize":
+        return Response.json({
+          jsonrpc: "2.0", id: request.id,
+          result: { protocolVersion: "2025-11-25", capabilities: {}, serverInfo: { name: "mock", version: "1" } },
+        });
+      case "notifications/initialized":
+        return new Response(null, { status: 202 });
+      case "tools/call":
+        return Response.json({
+          jsonrpc: "2.0", id: request.id,
+          result: { content: [{ type: "text", text: JSON.stringify(payload) }] },
+        });
+      default:
+        throw new Error("Unexpected method");
+    }
+  };
+}
+const cm = { endpoint: "https://mock.example/cm", rights, synthetic: true, fetcher: transport(quote) } as const;
+
+test("keeps holiday source dates and reports an absent Bhavcopy endpoint", async () => {
+  const result = await collectCompany(issuer, new Date("2026-11-24T05:00:00Z"), {
+    cm, marketDay: "holiday", retrievedAt,
+  });
+  assert.equal(result.freshness.marketDay, "holiday");
+  assert.equal(result.freshness.cm, "stale");
+  assert.equal(result.evidence[0].asOf, "2026-11-23T10:33:00+05:30");
+  assert.equal(result.evidence[0].quality, "synthetic");
+  assert.equal(result.failures.find(({ source }) => source === "bhavcopy")?.code, "unsupported");
+});
+
+test("fixed retrieval replay is byte-identical and ages seven days later", async () => {
+  const options = { cm, retrievedAt };
+  const first = await collectCompany(issuer, retrievedAt, options);
+  const second = await collectCompany(issuer, retrievedAt, options);
+  const aged = await collectCompany(issuer, new Date("2026-11-30T05:04:00Z"), options);
+  assert.equal(JSON.stringify(first), JSON.stringify(second));
+  assert.deepEqual(first.evidence, aged.evidence);
+  assert.equal(first.freshness.cm, "fresh");
+  assert.equal(aged.freshness.cm, "stale");
+});
+
+test("source outages preserve other valid evidence", async () => {
+  const result = await collectCompany(issuer, retrievedAt, {
+    cm, filings: async () => { throw new Error("unavailable"); },
+  });
+  assert.equal(result.evidence.length, 1);
+  assert.equal(result.failures.find(({ source }) => source === "filings")?.code, "upstream");
+});
+
+test("observation canaries reject wrong symbols and separate historical support", async () => {
+  const invalid = await checkCmObservation(issuer, retrievedAt, {
+    ...cm, fetcher: transport({ ...quote, stock: { ...quote.stock, symbol: "TCS" } }),
+  });
+  assert.equal(invalid.status, "invalid");
+  assert.equal((await checkCmObservation(issuer, retrievedAt, cm)).status, "synthetic");
+  assert.equal((await checkBhavcopyObservation(issuer, retrievedAt)).status, "unsupported");
+});
+
+test("unknown collection permissions prevent traffic", async () => {
+  const outcome = await checkCmObservation(issuer, retrievedAt, {
+    ...cm, synthetic: false, fetcher: async () => assert.fail("unexpected fetch"),
+  });
+  assert.equal(outcome.status, "rights-unverified");
+});
+
+test("CM cache update cannot make an older exchange observation fresh", async () => {
+  const current = new Date("2026-11-29T08:00:00Z");
+  const observed = await checkCmObservation(issuer, current, {
+    ...cm, synthetic: false, rights: { ...rights, collection: true },
+    fetcher: transport({ ...quote, updatedAt: "2026-11-29T07:59:00Z" }),
+  });
+  assert.deepEqual(observed, {
+    status: "stale", asOf: "2026-11-23T10:33:00+05:30", unit: "INR_per_share",
+  });
+});
+
+test("Bhavcopy checks the requested completed session and strips prices from probe results", async () => {
+  const source = {
+    ...cm, synthetic: false, rights: { ...rights, collection: true },
+    endpoint: "https://mock.example/bhavcopy",
+    tradingDay: "2026-11-24",
+    closeTool: {
+      name: "fixture_close",
+      args: (symbol: string, date: string) => ({ symbol, date }),
+      decode: () => ({
+        symbol: "INFY", series: "EQ", asOf: "2026-11-23T15:30:00+05:30",
+        publishedAt: "2026-11-23T11:00:00Z", price: 1371,
+      }),
+    },
+  };
+  const current = new Date("2026-11-25T05:04:00Z");
+  assert.equal((await checkBhavcopyObservation(issuer, current, source)).status, "stale");
+  assert.deepEqual(await checkBhavcopyObservation(issuer, current, {
+    ...source, tradingDay: "2026-11-23",
+  }), {
+    status: "fresh", asOf: "2026-11-23T15:30:00+05:30", unit: "INR_per_share",
+  });
+});
+
+test("a transient upstream failure retries once before returning evidence", async () => {
+  const fallback = transport(quote);
+  let requests = 0;
+  const fetcher: typeof fetch = (input, init) => {
+    requests++;
+    if (requests === 1) return Promise.resolve(new Response(null, { status: 503 }));
+    return fallback(input, init);
+  };
+  assert.equal((await checkCmObservation(issuer, retrievedAt, { ...cm, fetcher })).status, "synthetic");
+  assert.equal(requests, 4);
+});

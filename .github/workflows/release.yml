@@ -1,0 +1,61 @@
+name: Verify integrated release
+
+on:
+  workflow_dispatch:
+    inputs:
+      ci_run:
+        description: Successful main-branch candidate CI run ID
+        type: string
+        required: true
+      deployment_id:
+        description: Observed deployment ID
+        type: string
+        required: true
+      schema_version:
+        description: Expected schema version
+        type: number
+        required: true
+      data_date:
+        description: Verified source date (YYYY-MM-DD UTC)
+        type: string
+        required: true
+
+permissions:
+  actions: read
+  contents: read
+
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22.23.1
+      - name: Download the integrated candidate
+        env:
+          GH_TOKEN: ${{ github.token }}
+          CI_RUN: ${{ inputs.ci_run }}
+        run: |
+          test "$GITHUB_REF" = refs/heads/main
+          [[ "$CI_RUN" =~ ^[0-9]+$ ]]
+          gh api "repos/$GITHUB_REPOSITORY/actions/runs/$CI_RUN" |
+            jq -e --arg sha "$GITHUB_SHA" --arg repo "$GITHUB_REPOSITORY" \
+              '.head_sha == $sha and .head_repository.full_name == $repo and .head_branch == "main" and .event == "push" and .path == ".github/workflows/test.yml" and .conclusion == "success"'
+          gh run download "$CI_RUN" --name "nse-build-$GITHUB_SHA" --dir candidate
+          node --experimental-strip-types scripts/release-candidate.ts verify candidate/web.tar candidate/build-provenance.json "$GITHUB_SHA"
+      - name: Verify deployed identity, evidence and collection
+        env:
+          DEPLOYED_SITE_URL: ${{ vars.DEPLOYED_SITE_URL }}
+          EXPECTED_DEPLOYMENT_ID: ${{ inputs.deployment_id }}
+          EXPECTED_SCHEMA_VERSION: ${{ inputs.schema_version }}
+          EXPECTED_DATA_DATE: ${{ inputs.data_date }}
+          VERIFY_ISSUER: ${{ vars.VERIFY_ISSUER }}
+          HEARTBEAT_URL: ${{ vars.HEARTBEAT_URL }}
+          HEARTBEAT_TOKEN: ${{ secrets.HEALTH_TOKEN }}
+          HEARTBEAT_FAILED_ATTEMPTS_BASELINE: ${{ vars.HEARTBEAT_FAILED_ATTEMPTS_BASELINE }}
+          HEARTBEAT_MISSED_TICKS_BASELINE: ${{ vars.HEARTBEAT_MISSED_TICKS_BASELINE }}
+        run: node --experimental-strip-types scripts/verify-deployment.ts candidate/build-provenance.json

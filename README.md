@@ -1,3 +1,37 @@
-# New Markets
+# NSE Research Workspace
 
-NSE Research Workspace is under development. Production research is not published yet.
+A personal research workspace for NSE-listed companies. Initial coverage targets the Nifty 50.
+
+## Local development
+
+Use Node.js 22.12 or newer and pnpm 10.12.1.
+
+```sh
+corepack enable
+pnpm install
+pnpm dev
+```
+
+| Command | Purpose |
+| --- | --- |
+| `pnpm test` | Run workspace unit and component tests |
+| `pnpm --filter @nse/collectors test` | Run collector tests |
+| `pnpm --filter @nse/domain test` | Run domain tests |
+| `pnpm typecheck` | Check TypeScript across the workspace |
+| `pnpm build` | Build the web app |
+| `pnpm preview` | Serve the web build locally |
+| `pnpm test:e2e` | Run Playwright browser tests |
+
+Browser tests require Playwright's browser binaries. Install them with `pnpm exec playwright install chromium`.
+
+## Project layout
+
+| Directory | Responsibility |
+| --- | --- |
+| `apps/web` | Research interface and public API |
+| `packages/domain` | Issuer contracts, evidence, and calculations |
+| `packages/collectors` | Source adapters and freshness checks |
+| `workers/scheduler` | Scheduled checks and collection heartbeat |
+| `docs/superpowers` | System design and implementation plan |
+
+Public reports require explicit approval. Public quotes require verified redistribution rights. Portfolio data stays on the Mac. Fixtures must carry a synthetic marker. Live collection and delivery require separate verification.

@@ -1,0 +1,28 @@
+name: Independent collection heartbeat
+
+on:
+  schedule:
+    - cron: "7,37 * * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  heartbeat:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22.23.1
+      - name: Check Worker health independently of Cron
+        env:
+          HEARTBEAT_URL: ${{ vars.HEARTBEAT_URL }}
+          HEARTBEAT_TOKEN: ${{ secrets.HEALTH_TOKEN }}
+          HEARTBEAT_FAILED_ATTEMPTS_BASELINE: ${{ vars.HEARTBEAT_FAILED_ATTEMPTS_BASELINE }}
+          HEARTBEAT_MISSED_TICKS_BASELINE: ${{ vars.HEARTBEAT_MISSED_TICKS_BASELINE }}
+        run: node --experimental-strip-types scripts/verify-heartbeat.ts
