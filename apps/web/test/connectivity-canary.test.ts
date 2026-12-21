@@ -1,5 +1,5 @@
 import {expect, test} from "vitest";
-import {handleCanaryRequest, type discoverEndpoint} from "../api/connectivity-canary.ts";
+import {discoverEndpoint, handleCanaryRequest} from "../api/connectivity-canary.ts";
 
 const request = new Request("https://preview.example/api/connectivity-canary");
 let calls = 0;
@@ -23,4 +23,25 @@ test("preview returns sanitized discovery and no cache", async () => {
   expect(response.status).toBe(200);
   expect(response.headers.get("Cache-Control")).toBe("no-store");
   expect((await response.json()).endpoints[0].observation.status).toBe("rights-unverified");
+});
+
+test("dated observation uses exchange time and never returns prices", async () => {
+  const now = Date.parse("2026-12-21T02:25:00Z");
+  const fetcher = (async (_url: string, init?: RequestInit) => {
+    const request = JSON.parse(String(init?.body));
+    if (request.method === "notifications/initialized") return new Response(null, {status: 202});
+    const result = request.method === "initialize"
+      ? {protocolVersion: "2025-11-25", capabilities: {}, serverInfo: {name: "NSE", version: "1"}}
+      : request.method === "tools/list" ? {tools: [{name: "cm_get_stock_quote"}]}
+      : {content: [{type: "text", text: JSON.stringify({updatedAt: "2026-12-21T02:24:00Z",
+        stock: {symbol: "RELIANCE", series: "EQ", lastTradedPrice: 1246,
+          latestTimestamp: "2026-12-18 16:00:27"}})}]};
+    return new Response(JSON.stringify({jsonrpc: "2.0", id: request.id, result}),
+      {headers: {"Content-Type": "application/json"}});
+  }) as typeof fetch;
+  const result = await discoverEndpoint({name: "cm", url: "https://mcp.nseindia.in/cmmkt/mcp"}, fetcher, () => now, true);
+  expect(result.discovery.status).toBe("available");
+  expect(result.observation.status).toBe("stale");
+  expect(result.observation.asOf).toBe("2026-12-18T10:30:27.000Z");
+  expect(JSON.stringify(result)).not.toContain("1246");
 });
