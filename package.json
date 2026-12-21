@@ -16,9 +16,14 @@
     "test:e2e": "playwright test"
   },
   "devDependencies": {
-    "@playwright/test": "1.52.0",
+    "@playwright/test": "1.55.1",
     "@types/node": "22.15.30",
     "typescript": "5.8.3",
     "vitest": "3.2.6"
+  },
+  "pnpm": {
+    "overrides": {
+      "tinypool": "2.1.2"
+    }
   }
 }
