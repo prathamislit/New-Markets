@@ -23,12 +23,73 @@ export interface AlertEvent {
   readonly key: string;
   readonly ruleId: string;
   readonly issuerId: string;
-  readonly kind: AlertKind;
+  readonly kind: AlertKind | SignalKind;
   readonly observedAt: string;
   readonly session: string;
   readonly sourceUrl: string;
   readonly value: number;
   readonly threshold: number;
+}
+
+export type SignalKind = "technical" | "earnings" | "filing" | "corporate-action";
+
+export interface SignalRule {
+  readonly id: string;
+  readonly issuerId: string;
+  readonly kind: SignalKind;
+  /** Minimum evidence-backed risk score, from 0 to 100. */
+  readonly threshold: number;
+  readonly enabled: boolean;
+  readonly maxAgeMs: number;
+}
+
+export interface SignalObservation {
+  readonly id: string;
+  readonly issuerId: string;
+  readonly kind: SignalKind;
+  readonly asOf: string;
+  readonly sourceUrl: string;
+  readonly riskScore: number;
+  readonly quality: "verified" | "stale" | "synthetic";
+  /** Technical signals require adjusted price inputs. */
+  readonly adjustedInput?: boolean;
+}
+
+function validSourceUrl(value: string): boolean {
+  try {
+    const url = new URL(value);
+    return url.protocol === "https:" && !!url.hostname && !url.username && !url.password;
+  } catch { return false; }
+}
+
+/** Alert evaluation never sends an email; the durable outbox handles delivery. */
+export function evaluateSignalAlert(
+  rule: SignalRule, current: SignalObservation, now: Date,
+  previous?: SignalObservation,
+): AlertEvent | undefined {
+  if (!rule.enabled || !rule.id.trim() || !current.id.trim() ||
+    rule.issuerId !== current.issuerId || rule.kind !== current.kind || current.quality !== "verified") return;
+  if (!Number.isFinite(rule.threshold) || rule.threshold < 0 || rule.threshold > 100 ||
+    !Number.isFinite(current.riskScore) || current.riskScore < 0 || current.riskScore > 100 ||
+    !Number.isSafeInteger(rule.maxAgeMs) || rule.maxAgeMs <= 0 || rule.maxAgeMs > 7 * 86_400_000) return;
+  if (current.kind === "technical" && current.adjustedInput !== true) return;
+  const observed = Date.parse(current.asOf);
+  if (!Number.isFinite(observed) || !Number.isFinite(now.valueOf()) ||
+    observed > now.valueOf() || now.valueOf() - observed > rule.maxAgeMs ||
+    !validSourceUrl(current.sourceUrl)) return;
+  if (previous?.id === current.id && previous.issuerId === current.issuerId &&
+    previous.kind === current.kind && previous.quality === "verified" &&
+    Number.isFinite(previous.riskScore) && previous.riskScore >= rule.threshold) return;
+  if (previous?.id === current.id && previous.issuerId === current.issuerId &&
+    previous.kind === current.kind && Date.parse(previous.asOf) >= observed) return;
+  if (current.riskScore < rule.threshold) return;
+  const parts = new Intl.DateTimeFormat("en-US", {timeZone: "Asia/Kolkata", year: "numeric", month: "2-digit", day: "2-digit"}).formatToParts(observed);
+  const part = (type: string) => parts.find(p => p.type === type)?.value;
+  const session = `${part("year")}-${part("month")}-${part("day")}`;
+  return {key: JSON.stringify([rule.id, current.issuerId, current.kind, current.id, rule.threshold]),
+    ruleId: rule.id, issuerId: current.issuerId, kind: current.kind,
+    observedAt: current.asOf, session, sourceUrl: current.sourceUrl,
+    value: current.riskScore, threshold: rule.threshold};
 }
 
 function value(rule: AlertRule, observation: AlertObservation): number {
