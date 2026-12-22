@@ -1,0 +1,82 @@
+name: Test and build candidate
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+jobs:
+  checks:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    env:
+      CI: "true"
+      TZ: UTC
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22.23.1
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm audit --audit-level high
+      - run: pnpm typecheck
+      - run: pnpm test
+      - name: Replay fixed collector fixtures with different wall clocks
+        shell: bash
+        run: |
+          replay="$(mktemp -d)"
+          trap 'rm -rf "$replay"' EXIT
+          test_file="$GITHUB_WORKSPACE/packages/collectors/test/collect.test.ts"
+          preload="$GITHUB_WORKSPACE/scripts/verify-fixture-clock.ts"
+          node_bin="$(command -v node)"
+          cd "$replay"
+          run_replay() {
+            env -i TZ="$1" REPLAY_WALL_TIME="$2" "$node_bin" --experimental-strip-types \
+              --disable-warning=ExperimentalWarning --import "$preload" --test "$test_file"
+          }
+          run_replay UTC 2026-11-23T23:59:59Z
+          run_replay Pacific/Auckland 2026-12-01T00:00:00Z
+          test -z "$(ls -A)"
+      - name: Verify scheduler and release contracts
+        run: |
+          node --experimental-strip-types --disable-warning=ExperimentalWarning --test workers/scheduler/test/scheduler.test.ts scripts/verify-deployment.test.ts
+      - name: Check reproducible frontend build
+        shell: bash
+        run: |
+          archive_build() {
+            tar --sort=name --mtime=@0 --owner=0 --group=0 --numeric-owner -cf "$1" -C apps/web/dist .
+          }
+          mkdir candidate
+          pnpm build
+          node --experimental-strip-types --test scripts/check-public-bundle.test.ts
+          node --experimental-strip-types scripts/check-public-bundle.ts apps/web/dist
+          archive_build candidate/web.tar
+          rm -rf apps/web/dist
+          pnpm build
+          node --experimental-strip-types scripts/check-public-bundle.ts apps/web/dist
+          archive_build "$RUNNER_TEMP/web-rebuild.tar"
+          cmp candidate/web.tar "$RUNNER_TEMP/web-rebuild.tar"
+          node --experimental-strip-types scripts/release-candidate.ts record candidate/web.tar candidate/build-provenance.json "$GITHUB_SHA"
+      - name: Smoke-test built preview
+        run: |
+          pnpm --filter @nse/web preview --host 127.0.0.1 --port 4173 --strictPort &
+          preview_pid=$!
+          trap 'kill "$preview_pid" 2>/dev/null || true' EXIT
+          curl --fail --silent --show-error --retry 10 --retry-connrefused --max-time 10 http://127.0.0.1:4173/ > "$RUNNER_TEMP/preview.html"
+          asset="$(sed -n 's/.*src="\(\/assets\/[^"]*\.js\)".*/\1/p' "$RUNNER_TEMP/preview.html")"
+          test -n "$asset"
+          curl --fail --silent --show-error --max-time 10 "http://127.0.0.1:4173$asset" >/dev/null
+      - uses: actions/upload-artifact@v4
+        if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+        with:
+          name: nse-build-${{ github.sha }}
+          path: candidate/
+          if-no-files-found: error
+          retention-days: 14

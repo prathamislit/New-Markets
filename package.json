@@ -1,0 +1,29 @@
+{
+  "name": "nse-research-workspace",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "packageManager": "pnpm@10.12.1",
+  "engines": {
+    "node": ">=22.22.2"
+  },
+  "scripts": {
+    "dev": "pnpm --filter @nse/web dev",
+    "build": "pnpm --filter @nse/web build",
+    "preview": "pnpm --filter @nse/web preview",
+    "test": "pnpm -r test",
+    "typecheck": "tsc --noEmit",
+    "test:e2e": "playwright test"
+  },
+  "devDependencies": {
+    "@playwright/test": "1.55.1",
+    "@types/node": "22.15.30",
+    "typescript": "5.8.3",
+    "vitest": "3.2.6"
+  },
+  "pnpm": {
+    "overrides": {
+      "tinypool": "2.1.2"
+    }
+  }
+}
