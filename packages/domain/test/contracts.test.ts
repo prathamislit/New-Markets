@@ -1,6 +1,9 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { resolveIssuer, resolveNseSecurity, validateIssuer } from "../src/issuer.ts";
+import {
+  resolveIssuer, resolveNseSecurity, validateIssuer, validateIssuerCatalog,
+  validateSecurityListings, validateNifty50Membership, validateIndustryMembership,
+} from "../src/issuer.ts";
 import { validateEvidence, indexEvidence } from "../src/source.ts";
 import { validatePeriod } from "../src/period.ts";
 import { validateClaim } from "../src/claim.ts";
@@ -56,4 +59,28 @@ test("keeps security identity independent of an issuer or its symbol", () => {
   const second = { ...first, securityId: "security-2", effectiveFrom: "2020-01-01", effectiveTo: undefined };
   assert.deepEqual(resolveNseSecurity([first, second], "AAA", "2019-12-31"), { status: "resolved", listing: first });
   assert.deepEqual(resolveNseSecurity([first, second], "AAA", "2020-01-01"), { status: "resolved", listing: second });
+});
+
+test("rejects overlapping issuer and listing identities at ingestion", () => {
+  assert.equal(validateIssuerCatalog([issuer, renamed, reused]).length, 3);
+  assert.throws(() => validateIssuerCatalog([issuer, { ...issuer, id: "issuer-2" }]), /overlapping/i);
+  assert.throws(() => validateIssuerCatalog([issuer, { ...issuer, symbol: "CCC" }]), /overlapping/i);
+  const listing = { securityId: "s1", exchange: "NSE", symbol: "AAA", effectiveFrom: "2020-01-01" } as const;
+  assert.throws(() => validateSecurityListings([listing, { ...listing, securityId: "s2" }]), /overlapping/i);
+  assert.equal(validateSecurityListings([listing, { ...listing, securityId: "s2", effectiveFrom: "2010-01-01", effectiveTo: "2020-01-01" }]).length, 2);
+});
+
+test("versions Nifty 50 and industry membership with independent provenance", () => {
+  const membership = {
+    securityId: "s1", index: "NIFTY 50", effectiveFrom: "2025-01-01",
+    sourceUrl: "https://www.niftyindices.com/example", publishedAt: "2025-01-01T10:00:00Z",
+    retrievedAt: "2025-01-02T10:00:00Z", quality: "synthetic",
+  } as const;
+  assert.deepEqual(validateNifty50Membership([membership]), [membership]);
+  assert.throws(() => validateNifty50Membership([membership, membership]), /overlapping/i);
+  assert.throws(() => validateNifty50Membership([{ ...membership, retrievedAt: "2024-12-31T10:00:00Z" }]), /timestamp/i);
+  assert.throws(() => validateNifty50Membership([{ ...membership, sourceUrl: "http://example.com" }]), /source/i);
+  const industry = { ...membership, index: undefined, industry: "Banking" };
+  assert.deepEqual(validateIndustryMembership([industry]), [industry]);
+  assert.throws(() => validateIndustryMembership([{ ...industry, industry: "" }]), /industry/i);
 });

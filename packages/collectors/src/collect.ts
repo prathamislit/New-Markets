@@ -60,8 +60,8 @@ export async function collectCompany(
     evidence, failures,
     freshness: {
       marketDay,
-      cm: "stale" in cm && cm.stale ? "stale" : cm.status === "synthetic" ? "fresh" : cm.status,
-      bhavcopy: "stale" in bhavcopy && bhavcopy.stale ? "stale" : bhavcopy.status === "synthetic" ? "fresh" : bhavcopy.status,
+      cm: cm.status === "synthetic" ? "synthetic" : "stale" in cm && cm.stale ? "stale" : cm.status,
+      bhavcopy: bhavcopy.status === "synthetic" ? "synthetic" : "stale" in bhavcopy && bhavcopy.stale ? "stale" : bhavcopy.status,
     },
   };
 }

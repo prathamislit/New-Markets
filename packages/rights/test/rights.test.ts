@@ -152,3 +152,25 @@ test("invalid evidence times and missing curated links block publication", () =>
     { ...metadata, source: news, value: "missing link" },
   ], registry, now), { items: [] });
 });
+
+test("each item links to its own evidence within the reviewed provider origin", () => {
+  const registry = createRightsRegistry([rights(quote, { publicDisplay: true })]);
+  const sourceUrl = "https://example.com/filings/issuer-123?document=annual";
+  const items = [
+    { ...metadata, source: quote, value: 100, evidenceUrl: sourceUrl },
+    { ...metadata, source: quote, value: 101, evidenceUrl: "https://other.example/filing" },
+    { ...metadata, source: quote, value: 102, evidenceUrl: "https://example.com@other.example/filing" },
+  ];
+  assert.deepEqual(serializePublicResearch(items, registry, now).items, [
+    { ...metadata, provider: "exchange", scope: "quote", value: 100, sourceUrl },
+  ]);
+});
+
+test("rights expiry and revocation invalidate the next projection", () => {
+  const item = { ...metadata, source: quote, value: 100 };
+  const granted = createRightsRegistry([rights(quote, { publicDisplay: true })]);
+  assert.equal(serializePublicResearch([item], granted, now).items.length, 1);
+  assert.deepEqual(serializePublicResearch([item], granted, new Date("2027-01-01T00:00:00Z")).items, []);
+  const revoked = createRightsRegistry([rights(quote, { publicDisplay: false })]);
+  assert.deepEqual(serializePublicResearch([item], revoked, now).items, []);
+});

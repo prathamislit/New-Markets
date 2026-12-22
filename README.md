@@ -35,3 +35,13 @@ Browser tests require Playwright's browser binaries. Install them with `pnpm exe
 | `docs/superpowers` | System design and implementation plan |
 
 Public reports require explicit approval. Public quotes require verified redistribution rights. Portfolio data stays on the Mac. Fixtures must carry a synthetic marker. Live collection and delivery require separate verification.
+
+## Stage-one gate
+
+The protected Vercel preview discovered both NSE MCP endpoints. A manual RELIANCE
+observation returned an exchange timestamp, but was stale when checked. Bhavcopy
+has only passed tool discovery. No public quote, scheduled collection, or live
+company integration is enabled. Reviewed collection permissions and a fresh,
+valid deployed observation remain required. Nifty 50 membership and industry
+coverage need dated, verified source records before display. Synthetic fixture
+results stay explicitly synthetic in freshness summaries.

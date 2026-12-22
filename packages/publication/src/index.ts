@@ -143,8 +143,13 @@ export function publishApprovedReport(
       }
     }
     if (!evidenceIds.size) throw new Error("Missing evidence inputs");
+    const directEvidence = item.claimIds.length === 1
+      ? evidence.get(claims.get(item.claimIds[0]!)!.inputEvidenceIds[0]!)
+      : undefined;
+    const evidenceUrl = directEvidence && directEvidence.source.provider === item.source.provider
+      && directEvidence.source.scope === item.source.scope ? directEvidence.sourceUrl : item.evidenceUrl;
     items.push({source: item.source, value: item.value, unit: item.unit, asOf: item.asOf,
-      stale: item.stale, inputs: sources});
+      stale: item.stale, inputs: sources, evidenceUrl});
   }
   const publicResearch = serializePublicResearch(items, rights, now);
   if (publicResearch.items.length !== items.length) throw new Error("Public rights or values denied");

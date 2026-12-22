@@ -38,7 +38,7 @@ export interface ProviderRights {
 
 export interface RightsRegistry {
   allows(source: SourceReference, use: RightsUse, now: Date): boolean;
-  publicSourceLink(source: SourceReference): string | undefined;
+  publicSourceLink(source: SourceReference, evidenceUrl?: string): string | undefined;
 }
 
 function sourceKey(source: SourceReference): string {
@@ -97,8 +97,15 @@ export function createRightsRegistry(entries: readonly ProviderRights[]): Rights
         && time < record.expiresAt
         && record.grantedUses.has(use);
     },
-    publicSourceLink(source) {
-      return records.get(sourceKey(source))?.publicSourceUrl;
+    publicSourceLink(source, evidenceUrl) {
+      const curated = records.get(sourceKey(source))?.publicSourceUrl;
+      if (curated === undefined || evidenceUrl === undefined) return curated;
+      try {
+        const candidate = publicHttpsUrl(evidenceUrl);
+        return new URL(candidate).origin === new URL(curated).origin ? candidate : undefined;
+      } catch {
+        return undefined;
+      }
     },
   };
 }
@@ -114,6 +121,7 @@ export interface PublicResearchItem {
   readonly source: SourceReference;
   readonly value: PublicValue;
   readonly inputs?: readonly SourceReference[];
+  readonly evidenceUrl?: string;
   readonly unit: string;
   readonly asOf: string;
   readonly stale: boolean;
@@ -169,14 +177,14 @@ export function serializePublicResearch(
 ): PublicResearch {
   const published: PublicResearch["items"][number][] = [];
 
-  for (const { source, value, inputs = [], unit, asOf, stale } of items) {
+  for (const { source, value, inputs = [], evidenceUrl, unit, asOf, stale } of items) {
     if (!registry.allows(source, "publicDisplay", now)) continue;
     if (source.scope === "news-excerpt" && !registry.allows(source, "excerpt", now)) continue;
     if (source.scope === "derived-chart" && inputs.length === 0) continue;
     if (!inputs.every((input) => registry.allows(input, "publicDerivative", now))) continue;
 
     const projected = projectValue(source.scope, value);
-    const sourceUrl = registry.publicSourceLink(source);
+    const sourceUrl = registry.publicSourceLink(source, evidenceUrl);
     if (projected === undefined || sourceUrl === undefined) continue;
     if (typeof unit !== "string" || !unit.trim() || typeof stale !== "boolean") continue;
     try {

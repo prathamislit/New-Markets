@@ -3,10 +3,17 @@ import test from "node:test";
 import {runConnectivityCanary} from "./connectivity-canary.ts";
 import {cmMarketEndpoint} from "../packages/collectors/src/cm-market.ts";
 import {bhavcopyEndpoint} from "../packages/collectors/src/bhavcopy.ts";
+import {createRightsRegistry} from "../packages/rights/src/index.ts";
 
 const now = new Date("2026-12-18T10:00:00Z");
 const issuer = {id: "issuer-1", symbol: "RELIANCE", companyName: "Reliance Industries", industry: "Diversified", effectiveFrom: "2000-01-01"};
 const negotiation = {protocolVersion: "2025-06-18", capabilities: {tools: {}}, serverInfo: {name: "nse", version: "1"}};
+const rightsSource = {provider: "NSE", scope: "quote"} as const;
+const rights = (collect: boolean) => createRightsRegistry([{
+  source: rightsSource, termsUrl: "https://example.org/terms",
+  reviewedAt: "2026-12-01T00:00:00Z", expiresAt: "2027-01-01T00:00:00Z",
+  permits: {collect},
+}]);
 
 test("discovers two endpoints independently without unreviewed collection", async () => {
   const methods: string[] = [];
@@ -21,7 +28,7 @@ test("discovers two endpoints independently without unreviewed collection", asyn
   };
   const result = await runConnectivityCanary({runtime: "vercel-preview", revision: "abc", timeoutMs: 1000,
     fetcher, issuer, cmSource: {endpoint: cmMarketEndpoint, fetcher,
-      rights: {termsUrl: "https://example.org/terms", reviewedOn: "2026-12-18", collection: false, publication: false}}}, now);
+      rights: rights(false), rightsSource}}, now);
   assert.equal(result.endpoints[0].discovery.status, "available");
   assert.equal(result.endpoints[0].observation.status, "rights-unverified");
   assert.equal(result.endpoints[1].discovery.status, "unavailable");
@@ -46,7 +53,7 @@ test("returns metadata, never quote values, after authorized observation", async
   };
   const result = await runConnectivityCanary({runtime: "local", revision: "abc", timeoutMs: 1000,
     fetcher, issuer, cmSource: {endpoint: cmMarketEndpoint, fetcher,
-      rights: {termsUrl: "https://example.org/terms", reviewedOn: "2026-12-18", collection: true, publication: false}}}, now);
+      rights: rights(true), rightsSource}}, now);
   assert.equal(calls, 1);
   assert.equal(result.endpoints[0].observation.status, "fresh");
   assert.equal(JSON.stringify(result).includes("12345.67"), false);

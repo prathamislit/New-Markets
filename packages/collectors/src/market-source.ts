@@ -1,19 +1,13 @@
 import type { IssuerId } from "../../domain/src/issuer.ts";
-import { dateKey, timestamp } from "../../domain/src/period.ts";
+import { timestamp } from "../../domain/src/period.ts";
 import type { Evidence } from "../../domain/src/source.ts";
+import type { RightsRegistry, SourceReference } from "../../rights/src/index.ts";
 import { NseRequestError, useNseSession } from "./nse-client.ts";
-
-export interface SourceRights {
-  termsUrl: string;
-  reviewedOn: string;
-  expiresOn?: string;
-  collection: boolean;
-  publication: false;
-}
 
 export interface MarketSource {
   endpoint: string;
-  rights: SourceRights;
+  rights: RightsRegistry;
+  rightsSource: SourceReference;
   synthetic?: boolean;
   fetcher?: typeof fetch;
 }
@@ -41,15 +35,9 @@ export interface PriceReading {
   publishedAt: string;
 }
 
-function hasAccess(source: MarketSource, collectionDate: string): boolean {
+function hasAccess(source: MarketSource, retrievedAt: Date): boolean {
   if (source.synthetic) return source.fetcher !== undefined;
-  try {
-    return source.rights.collection === true && new URL(source.rights.termsUrl).protocol === "https:" &&
-      dateKey(source.rights.reviewedOn) <= collectionDate &&
-      (source.rights.expiresOn === undefined || collectionDate <= dateKey(source.rights.expiresOn));
-  } catch {
-    return false;
-  }
+  return source.rights.allows(source.rightsSource, "collect", retrievedAt);
 }
 
 export async function readMarketSource(
@@ -62,8 +50,14 @@ export async function readMarketSource(
   call: { name: string; args: Record<string, unknown>; decode: (payload: unknown) => PriceReading },
 ): Promise<MarketReading> {
   const retrieval = retrievedAt.toISOString();
-  if (!hasAccess(source, retrieval.slice(0, 10))) {
+  if (!hasAccess(source, retrievedAt)) {
     return { status: "rights-unverified", detail: "Source access requires a current collection review" };
+  }
+  const expectedEndpoint = name === "cm"
+    ? "https://mcp.nseindia.in/cmmkt/mcp"
+    : "https://mcp.nseindia.in/bhavcopy/cm/mcp";
+  if (!source.synthetic && source.endpoint !== expectedEndpoint) {
+    return { status: "invalid", detail: "Source endpoint differs from reviewed NSE endpoint" };
   }
 
   let payload: unknown;

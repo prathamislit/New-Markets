@@ -1,4 +1,4 @@
-import { dateKey } from "./period.ts";
+import { dateKey, timestamp } from "./period.ts";
 
 export interface IssuerId {
   id: string;
@@ -22,6 +22,26 @@ export function validateIssuer(issuer: unknown): IssuerId {
     throw new RangeError("Invalid issuer effective dates");
   }
   return issuer as IssuerId;
+}
+
+function overlaps(left: { effectiveFrom: string; effectiveTo?: string }, right: { effectiveFrom: string; effectiveTo?: string }): boolean {
+  return left.effectiveFrom < (right.effectiveTo ?? "9999-12-31") &&
+    right.effectiveFrom < (left.effectiveTo ?? "9999-12-31");
+}
+
+/** Reject conflicting historical identities before exposing a searchable catalog. */
+export function validateIssuerCatalog(records: readonly IssuerId[]): readonly IssuerId[] {
+  for (const [index, record] of records.entries()) {
+    validateIssuer(record);
+    for (const prior of records.slice(0, index)) {
+      if (!overlaps(record, prior)) continue;
+      if (record.id === prior.id || normalize(record.symbol) === normalize(prior.symbol) ||
+        normalize(record.companyName) === normalize(prior.companyName)) {
+        throw new RangeError("Overlapping issuer identity or symbol history");
+      }
+    }
+  }
+  return records;
 }
 
 export type IssuerResolution =
@@ -60,6 +80,82 @@ export interface SecurityListing {
   symbol: string;
   effectiveFrom: string;
   effectiveTo?: string;
+}
+
+export function validateSecurityListings(listings: readonly SecurityListing[]): readonly SecurityListing[] {
+  for (const [index, listing] of listings.entries()) {
+    if (listing.exchange !== "NSE" || !listing.securityId?.trim() || !listing.symbol?.trim()) {
+      throw new TypeError("Invalid NSE security listing");
+    }
+    dateKey(listing.effectiveFrom);
+    if (listing.effectiveTo !== undefined && dateKey(listing.effectiveTo) <= listing.effectiveFrom) {
+      throw new RangeError("Invalid listing effective dates");
+    }
+    for (const prior of listings.slice(0, index)) {
+      if (overlaps(listing, prior) &&
+        (listing.securityId === prior.securityId || normalize(listing.symbol) === normalize(prior.symbol))) {
+        throw new RangeError("Overlapping NSE security listing");
+      }
+    }
+  }
+  return listings;
+}
+
+export interface DatedMembership {
+  securityId: string;
+  effectiveFrom: string;
+  effectiveTo?: string;
+  sourceUrl: string;
+  publishedAt: string;
+  retrievedAt: string;
+  quality: "verified" | "synthetic";
+}
+
+export interface Nifty50Membership extends DatedMembership {
+  index: "NIFTY 50";
+}
+
+/** Industry classification is independent of index membership. */
+export interface IndustryMembership extends DatedMembership {
+  industry: string;
+}
+
+function validateMembership(record: DatedMembership): void {
+  if (!record.securityId?.trim()) throw new TypeError("Missing membership security ID");
+  dateKey(record.effectiveFrom);
+  if (record.effectiveTo !== undefined && dateKey(record.effectiveTo) <= record.effectiveFrom) {
+    throw new RangeError("Invalid membership effective dates");
+  }
+  const url = new URL(record.sourceUrl);
+  if (url.protocol !== "https:" || url.username || url.password) throw new TypeError("Invalid membership source URL");
+  if (timestamp(record.publishedAt) > timestamp(record.retrievedAt)) {
+    throw new RangeError("Invalid membership source timestamps");
+  }
+  if (record.quality !== "verified" && record.quality !== "synthetic") {
+    throw new TypeError("Invalid membership quality");
+  }
+}
+
+export function validateNifty50Membership(records: readonly Nifty50Membership[]): readonly Nifty50Membership[] {
+  for (const [index, record] of records.entries()) {
+    validateMembership(record);
+    if (record.index !== "NIFTY 50") throw new TypeError("Invalid index membership");
+    if (records.slice(0, index).some((prior) => prior.securityId === record.securityId && overlaps(prior, record))) {
+      throw new RangeError("Overlapping index membership");
+    }
+  }
+  return records;
+}
+
+export function validateIndustryMembership(records: readonly IndustryMembership[]): readonly IndustryMembership[] {
+  for (const [index, record] of records.entries()) {
+    validateMembership(record);
+    if (!record.industry?.trim()) throw new TypeError("Missing industry");
+    if (records.slice(0, index).some((prior) => prior.securityId === record.securityId && overlaps(prior, record))) {
+      throw new RangeError("Overlapping industry membership");
+    }
+  }
+  return records;
 }
 
 export function resolveNseSecurity(

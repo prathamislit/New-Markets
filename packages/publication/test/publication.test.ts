@@ -85,7 +85,9 @@ test("numeric facts must match a direct evidence claim", () => {
   const report = draft();
   const item = {...report.items[0]!, source, value: 100, unit: "INR_crore"};
   const valid = {...report, items: [item]};
-  assert.equal(publishApprovedReport(valid, signLocalApproval(valid, approvedAt, true, privateKey), publicKey, rights, now).items[0]?.value, 100);
+  const published = publishApprovedReport(valid, signLocalApproval(valid, approvedAt, true, privateKey), publicKey, rights, now);
+  assert.equal(published.items[0]?.value, 100);
+  assert.equal(published.items[0]?.sourceUrl, "https://example.org/filing");
   for (const altered of [
     {...valid, items: [{...item, value: 101}]},
     {...valid, items: [{...item, unit: "percent"}]},

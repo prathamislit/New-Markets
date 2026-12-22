@@ -105,6 +105,7 @@ export async function useNseSession<T>(
   const signal = AbortSignal.timeout(timeoutMs);
   const headers = new Headers({ Accept: "application/json, text/event-stream", "Content-Type": "application/json" });
   let nextId = 0;
+  let catalog: Set<string> | undefined;
 
   async function request(method: string, params?: Record<string, unknown>) {
     try {
@@ -165,9 +166,13 @@ export async function useNseSession<T>(
           tools.some((tool) => typeof object(tool)?.name !== "string" || !object(tool)?.name)) {
         throw new NseRequestError("tools/list: missing or invalid tool catalog");
       }
+      catalog = new Set(tools.map((tool) => object(tool)!.name as string));
+      if (catalog.size !== tools.length) throw new NseRequestError("tools/list: duplicate tool name");
       return tools.length;
     },
     async callTool(name, args) {
+      if (!catalog) await this.listTools();
+      if (!catalog?.has(name)) throw new NseRequestError("tools/call: tool absent from catalog");
       const { result } = await request("tools/call", { name, arguments: args });
       const payload = object(result);
       if (!payload || payload.isError === true) throw new NseRequestError("tools/call: tool failed");
