@@ -1,5 +1,7 @@
 import { createHash, createPublicKey, verify } from "node:crypto";
-import { approvedReports } from "./approved-reports.ts";
+// Keep this function self-contained. Vercel's single-file TS function output
+// does not include sibling TS imports unless a separate bundling step exists.
+const approvedReports: readonly unknown[] = [];
 
 interface ResearchItem {
   scope: "original-analysis";
