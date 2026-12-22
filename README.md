@@ -4,7 +4,7 @@ A personal research workspace for NSE-listed companies. Initial coverage targets
 
 ## Local development
 
-Use Node.js 22.12 or newer and pnpm 10.12.1.
+Use Node.js 22.22.2 or newer and pnpm 10.12.1.
 
 ```sh
 corepack enable
