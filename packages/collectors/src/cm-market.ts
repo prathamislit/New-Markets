@@ -21,7 +21,7 @@ function decodeCm(payload: unknown): PriceReading {
     series: stock.series,
     price: stock.lastTradedPrice,
     asOf: stock.latestTimestamp.replace(" ", "T") + "+05:30",
-    publishedAt: updatedAt.replace(/(\.\d{3})\d+(?=Z|[+-])/, "$1"),
+    cacheUpdatedAt: updatedAt.replace(/(\.\d{3})\d+(?=Z|[+-])/, "$1"),
   };
 }
 

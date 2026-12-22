@@ -147,6 +147,53 @@ export function validateNifty50Membership(records: readonly Nifty50Membership[])
   return records;
 }
 
+/** A publishable snapshot requires all 50 dated, verified securities. */
+export interface Nifty50Manifest {
+  schemaVersion: 1;
+  index: "NIFTY 50";
+  asOf: string;
+  members: readonly Nifty50Membership[];
+}
+
+export function validateNifty50Manifest(
+  input: unknown,
+  listings: readonly SecurityListing[],
+): Nifty50Manifest {
+  if (typeof input !== "object" || input === null || Array.isArray(input)) {
+    throw new TypeError("Invalid Nifty 50 manifest");
+  }
+  const manifest = input as Nifty50Manifest;
+  if (manifest.schemaVersion !== 1 || manifest.index !== "NIFTY 50") {
+    throw new TypeError("Unsupported Nifty 50 manifest schema");
+  }
+  const asOf = dateKey(manifest.asOf);
+  if (!Array.isArray(manifest.members) || manifest.members.length !== 50) {
+    throw new RangeError("Nifty 50 requires exactly 50 members");
+  }
+  validateNifty50Membership(manifest.members);
+  validateSecurityListings(listings);
+  const ids = new Set<string>();
+  for (const member of manifest.members) {
+    if ("industry" in member) throw new TypeError("Industry requires independent classification provenance");
+    if (member.quality !== "verified") throw new TypeError("Unverified Nifty 50 member");
+    if (!["niftyindices.com", "www.niftyindices.com", "nseindia.in", "www.nseindia.in"].includes(new URL(member.sourceUrl).hostname)) {
+      throw new TypeError("Membership source is not the index provider");
+    }
+    if (member.effectiveFrom > asOf || (member.effectiveTo !== undefined && asOf >= member.effectiveTo)) {
+      throw new RangeError("Membership is inactive on manifest date");
+    }
+    if (member.retrievedAt.slice(0, 10) < asOf) {
+      throw new RangeError("Membership provenance is incompatible with manifest date");
+    }
+    if (ids.has(member.securityId)) throw new RangeError("Duplicate Nifty 50 security");
+    ids.add(member.securityId);
+    const active = listings.filter((listing) => listing.securityId === member.securityId &&
+      listing.effectiveFrom <= asOf && (listing.effectiveTo === undefined || asOf < listing.effectiveTo));
+    if (active.length !== 1) throw new RangeError("Membership lacks one active NSE listing");
+  }
+  return manifest;
+}
+
 export function validateIndustryMembership(records: readonly IndustryMembership[]): readonly IndustryMembership[] {
   for (const [index, record] of records.entries()) {
     validateMembership(record);

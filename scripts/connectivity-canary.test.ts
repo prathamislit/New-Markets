@@ -53,7 +53,10 @@ test("returns metadata, never quote values, after authorized observation", async
   };
   const result = await runConnectivityCanary({runtime: "local", revision: "abc", timeoutMs: 1000,
     fetcher, issuer, cmSource: {endpoint: cmMarketEndpoint, fetcher,
-      rights: rights(true), rightsSource}}, now);
+      rights: rights(true), rightsSource,
+      session: {quality: "verified", sourceUrl: "https://www.nseindia.in/calendar",
+        verifiedAt: "2026-12-18T03:00:00Z", openAt: "2026-12-18T03:45:00Z",
+        closeAt: "2026-12-18T10:00:00Z", nextOpenAt: "2026-12-21T03:45:00Z"}}}, now);
   assert.equal(calls, 1);
   assert.equal(result.endpoints[0].observation.status, "fresh");
   assert.equal(JSON.stringify(result).includes("12345.67"), false);

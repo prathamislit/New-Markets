@@ -45,3 +45,10 @@ company integration is enabled. Reviewed collection permissions and a fresh,
 valid deployed observation remain required. Nifty 50 membership and industry
 coverage need dated, verified source records before display. Synthetic fixture
 results stay explicitly synthetic in freshness summaries.
+
+NSE's [MCP notice](https://www.nseindia.in/nse-mcp) invites informational,
+noncommercial apps. Its [terms](https://www.nseindia.in/static/nse-terms-of-use)
+and [data policy](https://www.nseindia.in/static/market-data/nse-data-policy)
+do not establish permission for this project's public redistribution,
+persistent market-data storage, or unattended collection. Those capabilities
+remain disabled pending a reviewed permission covering each exact use.

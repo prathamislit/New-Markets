@@ -3,28 +3,31 @@ import { timestamp } from "../../domain/src/period.ts";
 import type { Evidence } from "../../domain/src/source.ts";
 import type { RightsRegistry, SourceReference } from "../../rights/src/index.ts";
 import { NseRequestError, useNseSession } from "./nse-client.ts";
+import { classifyCmSession, type VerifiedTradingSession } from "./session.ts";
 
 export interface MarketSource {
   endpoint: string;
   rights: RightsRegistry;
   rightsSource: SourceReference;
+  session?: VerifiedTradingSession;
   synthetic?: boolean;
   fetcher?: typeof fetch;
 }
 
-export type MarketStatus = "fresh" | "stale" | "synthetic" | "invalid" | "unavailable" | "unsupported" | "rights-unverified";
-type FailureStatus = Exclude<MarketStatus, "fresh" | "stale" | "synthetic">;
+export type MarketStatus = "fresh" | "session-close" | "stale" | "synthetic" | "invalid" | "unavailable" | "unsupported" | "rights-unverified";
+type FailureStatus = Exclude<MarketStatus, "fresh" | "session-close" | "stale" | "synthetic">;
 export type MarketReading =
-  | { status: "fresh" | "stale" | "synthetic"; evidence: Evidence<number>; stale: boolean }
+  | { status: "fresh" | "session-close" | "stale" | "synthetic"; evidence: Evidence<number>; stale: boolean; cacheUpdatedAt: string }
   | { status: FailureStatus; detail: string };
 
 export type ObservationProbe =
-  | { status: "fresh" | "stale" | "synthetic"; asOf: string; unit: Evidence<number>["unit"] }
+  | { status: "fresh" | "session-close" | "stale" | "synthetic"; asOf: string; cacheUpdatedAt: string; unit: Evidence<number>["unit"] }
   | { status: FailureStatus; detail: string };
 
 export function probeOutcome(reading: MarketReading): ObservationProbe {
   if (!("evidence" in reading)) return reading;
-  return { status: reading.status, asOf: reading.evidence.asOf, unit: reading.evidence.unit };
+  return { status: reading.status, asOf: reading.evidence.asOf,
+    cacheUpdatedAt: reading.cacheUpdatedAt, unit: reading.evidence.unit };
 }
 
 export interface PriceReading {
@@ -32,12 +35,13 @@ export interface PriceReading {
   series: string;
   price: number;
   asOf: string;
-  publishedAt: string;
+  cacheUpdatedAt: string;
 }
 
 function hasAccess(source: MarketSource, retrievedAt: Date): boolean {
   if (source.synthetic) return source.fetcher !== undefined;
-  return source.rights.allows(source.rightsSource, "collect", retrievedAt);
+  return source.rightsSource.provider === "NSE" && source.rightsSource.scope === "quote" &&
+    source.rights.allows(source.rightsSource, "collect", retrievedAt);
 }
 
 export async function readMarketSource(
@@ -78,7 +82,7 @@ export async function readMarketSource(
   try {
     const observation = call.decode(payload);
     const observed = timestamp(observation.asOf);
-    const published = timestamp(observation.publishedAt);
+    const published = timestamp(observation.cacheUpdatedAt);
     const marketDate = new Date(observed + 19_800_000).toISOString().slice(0, 10);
     if (observation.symbol !== issuer.symbol || observation.series !== "EQ" ||
         marketDate < issuer.effectiveFrom || (issuer.effectiveTo && marketDate >= issuer.effectiveTo) ||
@@ -86,21 +90,26 @@ export async function readMarketSource(
         observed > published || published > retrievedAt.valueOf() || retrievedAt > now) {
       return { status: "invalid", detail: "Invalid issuer, series, price, or source timestamps" };
     }
-    const stale = now.valueOf() - observed > maxAgeMs;
+    const sessionStatus = name === "cm"
+      ? classifyCmSession(observation.asOf, now, maxAgeMs, source.session)
+      : now.valueOf() - observed > maxAgeMs ? "stale" : "fresh";
+    const stale = sessionStatus === "stale";
     const quality = source.synthetic ? "synthetic" : stale ? "stale" : "verified";
     const sourceUrl = new URL(source.endpoint);
     sourceUrl.search = "";
     sourceUrl.hash = "";
     return {
-      status: quality === "verified" ? "fresh" : quality,
+      status: source.synthetic ? "synthetic" : sessionStatus,
       stale,
+      cacheUpdatedAt: observation.cacheUpdatedAt,
       evidence: {
         id: `${name}:${issuer.id}:${new Date(observed).toISOString()}`,
         value: observation.price,
         period: { kind: "instant", date: marketDate },
         unit: "INR_per_share",
         sourceUrl: sourceUrl.href,
-        publishedAt: observation.publishedAt,
+        // The MCP cache timestamp is not the exchange observation time.
+        publishedAt: observation.cacheUpdatedAt,
         retrievedAt: retrieval,
         asOf: observation.asOf,
         quality,

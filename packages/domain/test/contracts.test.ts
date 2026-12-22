@@ -3,6 +3,7 @@ import test from "node:test";
 import {
   resolveIssuer, resolveNseSecurity, validateIssuer, validateIssuerCatalog,
   validateSecurityListings, validateNifty50Membership, validateIndustryMembership,
+  validateNifty50Manifest,
 } from "../src/issuer.ts";
 import { validateEvidence, indexEvidence } from "../src/source.ts";
 import { validatePeriod } from "../src/period.ts";
@@ -83,4 +84,29 @@ test("versions Nifty 50 and industry membership with independent provenance", ()
   const industry = { ...membership, index: undefined, industry: "Banking" };
   assert.deepEqual(validateIndustryMembership([industry]), [industry]);
   assert.throws(() => validateIndustryMembership([{ ...industry, industry: "" }]), /industry/i);
+});
+
+test("requires complete, dated, independently listed Nifty 50 coverage", () => {
+  // Test-only fabricated identifiers. No actual index constituent data is bundled.
+  const members = Array.from({ length: 50 }, (_, index) => ({
+    securityId: `fixture-security-${index}`, index: "NIFTY 50" as const,
+    effectiveFrom: "2026-12-01", sourceUrl: "https://www.niftyindices.com/test-only",
+    publishedAt: "2026-12-01T10:00:00Z", retrievedAt: "2026-12-02T10:00:00Z",
+    quality: "verified" as const,
+  }));
+  const listings = members.map((member, index) => ({
+    securityId: member.securityId, exchange: "NSE" as const,
+    symbol: `FIXTURE${index}`, effectiveFrom: "2026-12-01",
+  }));
+  const manifest = { schemaVersion: 1, index: "NIFTY 50", asOf: "2026-12-01", members } as const;
+  assert.equal(validateNifty50Manifest(manifest, listings), manifest);
+  assert.throws(() => validateNifty50Manifest({ ...manifest, members: members.slice(1) }, listings), /exactly 50/i);
+  assert.throws(() => validateNifty50Manifest({ ...manifest, members: [...members.slice(1), members[1]] }, listings), /overlapping|duplicate/i);
+  assert.throws(() => validateNifty50Manifest({ ...manifest, members: members.map((m, i) => i ? m : { ...m, quality: "synthetic" }) }, listings), /unverified/i);
+  assert.throws(() => validateNifty50Manifest(manifest, listings.slice(1)), /active NSE listing/i);
+  assert.throws(() => validateNifty50Manifest({ ...manifest, asOf: "2026-11-30" }, listings), /inactive/i);
+  assert.throws(() => validateNifty50Manifest({ ...manifest, members: members.map((m, i) => i ? m : { ...m, retrievedAt: "2026-11-30T10:00:00Z", publishedAt: "2026-11-29T10:00:00Z" }) }, listings), /provenance/i);
+  assert.equal(validateNifty50Manifest({ ...manifest, members: members.map((m, i) => i ? m : { ...m, publishedAt: "2026-12-02T09:00:00Z" }) }, listings).members.length, 50);
+  assert.throws(() => validateNifty50Manifest({ ...manifest, members: members.map((m, i) => i ? m : { ...m, industry: "Banks" }) }, listings), /independent classification/i);
+  assert.throws(() => validateNifty50Manifest({ ...manifest, members: members.map((m, i) => i ? m : { ...m, sourceUrl: "https://example.org/constituents" }) }, listings), /index provider/i);
 });
