@@ -8,6 +8,7 @@ import {Portfolio} from "./Portfolio";
 import {Watchlist} from "./Watchlist";
 import {CompanyPanel} from "./CompanyPanel";
 import {Dossier} from "./Dossier";
+import "./styles.css";
 
 export default function App(){
   const [view,setView] = useState(1);
@@ -31,7 +32,9 @@ export default function App(){
   useEffect(()=>{
     function key(e:KeyboardEvent){
       if(e.key==="Escape") select(undefined);
-      if(!panel && e.key==="/" && !(e.target instanceof HTMLInputElement)){
+      const typing = e.target instanceof HTMLInputElement || e.target instanceof HTMLTextAreaElement ||
+        e.target instanceof HTMLSelectElement || (e.target instanceof HTMLElement && e.target.isContentEditable);
+      if(!panel && e.key==="/" && !typing){
         e.preventDefault();
         document.getElementById("lookup")?.focus();
       }

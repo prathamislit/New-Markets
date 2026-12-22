@@ -83,3 +83,31 @@ it("handles deep links without silently substituting other issuers", () => {
   fireEvent(window, new PopStateEvent("popstate"));
   expect(screen.getByText("Research unavailable")).toBeTruthy();
 });
+
+it("keeps each horizon separate and labels missing evidence", () => {
+  history.replaceState({}, "", "/company/demo-lumen");
+  render(<App />);
+  const tabs = screen.getAllByRole("tab", {name: /weeks|year|multiyear/i});
+  expect(tabs).toHaveLength(3);
+  expect(tabs[0].getAttribute("aria-selected")).toBe("true");
+  fireEvent.keyDown(tabs[0], {key: "ArrowRight"});
+  expect(document.activeElement).toBe(tabs[1]);
+  expect(tabs[1].getAttribute("aria-selected")).toBe("true");
+  const panel = screen.getByRole("tabpanel");
+  expect(panel.getAttribute("aria-labelledby")).toBe(tabs[1].id);
+  expect(panel.textContent).toContain("Months to one year · Unavailable");
+  expect(panel.textContent).not.toContain("Multiyear · Unavailable");
+  expect(panel.textContent).toContain("Verified source: Unavailable");
+});
+
+it("returns focus to the search trigger after cancelling a panel", () => {
+  render(<App />);
+  const input = screen.getByRole("combobox", {name: "Company search"});
+  input.focus();
+  fireEvent.change(input, {target: {value: "LUMEN"}});
+  fireEvent.keyDown(input, {key: "Enter"});
+  expect(screen.getByRole("dialog")).toBeTruthy();
+  fireEvent.keyDown(window, {key: "Escape"});
+  expect(screen.queryByRole("dialog")).toBeNull();
+  expect(document.activeElement).toBe(input);
+});

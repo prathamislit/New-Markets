@@ -98,7 +98,7 @@ export async function handleCanaryRequest(request:Request, env:Record<string,str
   const headers={"Cache-Control":"no-store"};
   if(env.VERCEL_ENV!=="preview" || env.CANARY_ENABLED!=="1") return Response.json({status:"disabled"},{status:404,headers});
   if(request.method!=="GET" || new URL(request.url).pathname!=="/api/connectivity-canary") return Response.json({status:"not_found"},{status:404,headers});
-  const observe=new URL(request.url).searchParams.get("observe")==="1";
+  const observe=env.CANARY_OBSERVE_ENABLED==="1" && new URL(request.url).searchParams.get("observe")==="1";
   const results=await Promise.all(endpoints.map(endpoint=>probe(endpoint,fetch,Date.now,observe)));
   return Response.json({runtime:"vercel-preview",revision:env.VERCEL_GIT_COMMIT_SHA??"unknown",checkedAt:new Date().toISOString(),endpoints:results},
     {status:results.every(result=>result.discovery.status==="available")?200:503,headers});

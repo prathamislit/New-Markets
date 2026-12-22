@@ -25,6 +25,21 @@ test("preview returns sanitized discovery and no cache", async () => {
   expect((await response.json()).endpoints[0].observation.status).toBe("rights-unverified");
 });
 
+test("observation requires a separate preview switch", async () => {
+  const requested = new Request("https://preview.example/api/connectivity-canary?observe=1");
+  const observed: boolean[] = [];
+  const probe = (async (_endpoint, _fetcher, _clock, observe) => {
+    observed.push(Boolean(observe));
+    return {endpoint:"cm", discovery:{status:"available",toolCount:1,latencyMs:0},
+      observation:{status:"rights-unverified",detail:"No observation attempted"}};
+  }) as typeof discoverEndpoint;
+  await handleCanaryRequest(requested, {VERCEL_ENV:"preview", CANARY_ENABLED:"1"}, probe);
+  expect(observed).toEqual([false,false]);
+  observed.length = 0;
+  await handleCanaryRequest(requested, {VERCEL_ENV:"preview", CANARY_ENABLED:"1", CANARY_OBSERVE_ENABLED:"1"}, probe);
+  expect(observed).toEqual([true,true]);
+});
+
 test("dated observation uses exchange time and never returns prices", async () => {
   const now = Date.parse("2026-12-21T02:25:00Z");
   const fetcher = (async (_url: string, init?: RequestInit) => {

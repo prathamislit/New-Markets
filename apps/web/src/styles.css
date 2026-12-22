@@ -57,6 +57,9 @@ dialog::backdrop{background:#05080cb8}
 article,dl div,details{padding:15px 0;border-bottom:1px solid var(--edge)}
 .columns{display:grid;grid-template-columns:1fr 1fr 1.25fr;gap:16px;font-size:13px}
 .columns small{display:block;color:var(--accent);margin-bottom:8px}
+.horizon-tabs{display:flex;gap:4px;border-bottom:1px solid var(--edge);margin-top:18px}
+.horizon-tabs button{border-bottom:2px solid transparent;border-radius:0}
+.horizon-tabs [aria-selected=true]{color:var(--accent);border-bottom-color:var(--accent);background:#173033}
 .row{width:100%;border-width:1px 0 0}
 .row b{min-width:10ch;text-align:left}
 @media(max-width:900px){
@@ -69,6 +72,8 @@ article,dl div,details{padding:15px 0;border-bottom:1px solid var(--edge)}
   header>b{font-size:18px}
   .search{width:100%;order:3}
   nav button,.row{gap:6px;font-size:12px;padding:9px 6px}
+  .horizon-tabs{overflow-x:auto}
+  .horizon-tabs button{white-space:nowrap;padding:9px 6px}
   .toolbar{gap:6px}
   label{flex:1;display:grid;min-width:0}
   select{margin:3px 0;min-width:0;padding:7px 0}

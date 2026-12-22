@@ -55,9 +55,12 @@ jobs:
           }
           mkdir candidate
           pnpm build
+          node --experimental-strip-types --test scripts/check-public-bundle.test.ts
+          node --experimental-strip-types scripts/check-public-bundle.ts apps/web/dist
           archive_build candidate/web.tar
           rm -rf apps/web/dist
           pnpm build
+          node --experimental-strip-types scripts/check-public-bundle.ts apps/web/dist
           archive_build "$RUNNER_TEMP/web-rebuild.tar"
           cmp candidate/web.tar "$RUNNER_TEMP/web-rebuild.tar"
           node --experimental-strip-types scripts/release-candidate.ts record candidate/web.tar candidate/build-provenance.json "$GITHUB_SHA"
