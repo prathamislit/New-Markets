@@ -28,6 +28,8 @@ jobs:
       - run: pnpm audit --audit-level high
       - run: pnpm typecheck
       - run: pnpm test
+      - name: Verify Mac-local portfolio import contracts
+        run: python3 -m unittest discover -s mac-helper/tests -v
       - name: Replay fixed collector fixtures with different wall clocks
         shell: bash
         run: |
