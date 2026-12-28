@@ -24,27 +24,34 @@ pnpm dev
 
 Browser tests require Playwright's browser binaries. Install them with `pnpm exec playwright install chromium`.
 
-## Private Mac portfolio prototype
+## Private Mac portfolio
 
 `@nse/portfolio` validates manual positions and CSV imports. Its local store
 encrypts snapshots with AES-256-GCM, writes a private encrypted backup before
 replacement, and requires explicit `restoreBackup()` after corruption. It never
-loads a backup silently. The local Dock app remains blocked. The ad-hoc
-Keychain helper returned `errSecMissingEntitlement (-34018)` on the user's Mac.
-`mac-helper/native/build-app.sh` exits before emitting an app until an
-Apple-provisioned device-only Keychain implementation is verified.
+loads a backup silently. The free-tier Dock build now uses a local passphrase
+and per-installation salt. The previous device-only Keychain path remains
+unused because ad-hoc signing returned `errSecMissingEntitlement (-34018)`.
 
-The intended bundle contains AppKit, Node, the local CLI, and a Keychain helper. It
+The bundle contains AppKit, Node, and the local CLI. It
 defaults to `~/Library/Application Support/NSE Research Workspace/holdings.enc`.
 Manual entry and CSV preview/import run locally. Position data enters the CLI
-through standard input, never command arguments. The helper creates a
-device-bound key in the unlocked user's Keychain. Never log its response.
-The device-bound key cannot migrate to another Mac. Encrypted backups only
-recover prior versions on this Mac; device-loss recovery needs a separate
-design. The app refreshes on wake, but risk alerts require verified fresh
-prices and remain disabled. Live GUI launch, Keychain roundtrip, network
-isolation, and SQLite integration remain unverified or unfinished. The
-sandboxed build environment blocks LaunchServices and Keychain operations.
+through standard input, never command arguments. The passphrase stays in
+the app session, and the salt is stored beside the encrypted holdings.
+Keep the passphrase safe: there is no password reset. Existing Keychain
+encrypted holdings are never migrated or overwritten automatically.
+Back up `holdings.enc` and `holdings.salt` together. Either missing file
+prevents recovery, even when the passphrase is known.
+The app refreshes on wake after unlock. Risk alerts require verified fresh
+prices and remain disabled. The packaged CLI passed a real encrypted
+write/read roundtrip. Its GUI opened and exposed the unlock controls.
+An unlocked GUI save and wake refresh remain unverified.
+
+Build with `sh mac-helper/native/build-app.sh`. The unsigned app appears in
+`dist/NSE Research.app`. This machine required the macOS 26.5 SDK because
+its current SDK and Swift compiler were mismatched. Move the app into
+Applications manually, then open it from Finder. The "Open Research" button
+opens the cloud-backed private page; its token is entered separately.
 
 An isolated Keychain check can run in a normal Mac user session:
 
@@ -103,6 +110,8 @@ It permits only individual, on-demand informational queries. The standalone
 `/api/private-quote` route requires `NSE_PERSONAL_QUERY_ENABLED=1` and a
 long `OWNER_QUERY_TOKEN`, returns one dated quote, and sends no public cache.
 Neither setting is provisioned. Never put the owner token in a public bundle.
+The `/private` view accepts the token for one browser session. It searches
+one symbol on demand and saves watchlist symbols in that browser only.
 The isolated email adapter lives in `workers/scheduler/src/email.ts`; it
 does not run without reviewed alert rights and configured owner delivery.
 The independent heartbeat workflow is manual until its production endpoint

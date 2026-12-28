@@ -27,7 +27,7 @@ describe("private personal quote boundary", () => {
       if (body.method === "notifications/initialized") return new Response(null, {status: 202});
       const result = body.method === "initialize" ? {protocolVersion: "2025-11-25"} : {
         structuredContent: {updatedAt: "2026-12-28T09:58:00Z", stock: {
-          symbol: "RELIANCE", series: "EQ", lastTradedPrice: 100,
+          symbol: "RELIANCE", series: "EQ", lastTradedPrice: 100, perChange: -1.5,
           latestTimestamp: "2026-12-28 15:27:00",
         }},
       };
@@ -37,7 +37,7 @@ describe("private personal quote boundary", () => {
     expect(response.status).toBe(200);
     expect(response.headers.get("Cache-Control")).toContain("no-store");
     expect(await response.json()).toMatchObject({status: "informational", symbol: "RELIANCE", price: 100,
-      stale: false, asOf: "2026-12-28T09:57:00.000Z"});
+      stale: false, asOf: "2026-12-28T09:57:00.000Z", changePercent: -1.5});
     expect(calls).toEqual(["initialize", "notifications/initialized", "tools/call"]);
   });
 });
