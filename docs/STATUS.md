@@ -6,7 +6,7 @@ also remain open. Passing CI alone never closes an operational gate.
 
 | # | Workstream | Current evidence | Gate to close |
 | --- | --- | --- | --- |
-| 1 | Source rights and NSE coverage | NSE MCP reuse denied in the reviewed policy; discovery and one stale observation | Written permission for exact uses, dated Nifty 50 roster, fresh deployed observations |
+| 1 | Source rights and NSE coverage | Personal queries permitted; automated reuse denied; one stale observation | Owner provision, dated Nifty 50 roster, fresh deployed observation; separate scheduled-use permission |
 | 2 | Watchlist, brief, alerts, email | Synthetic UI, evaluation contracts, rights-gated email adapter | Durable owner state, configured scheduler and sender, confirmed live delivery |
 | 3 | Private Mac portfolio | Encrypted store, CSV, Dock source | Provisioned device-only Keychain, live GUI, isolation and wake checks |
 | 4 | Qwen and editorial approval | Source-fenced drafts and durable review queue | Real model benchmark, Mac review UI, signed export |
@@ -19,11 +19,14 @@ signature and independently verified rights.
 
 ## First two workstreams: operational gate
 
-The 2026-12-28 rights review records explicit denial for automated NSE MCP
-collection, retention, alerts, public display, and derivatives. The official
-MCP notice restricts redistribution. A written agreement must identify the
-permitted scopes and uses before these permissions change. Tool discovery
-and private informational probing do not constitute that agreement.
+The 2026-12-28 rights review distinguishes personal, on-demand MCP queries
+from scheduled collection and redistribution. NSE explicitly invites
+individual informational dashboards through MCP. The owner-only quote
+endpoint has no cloud storage and requires a long secret. Its feature flag
+and secret are not provisioned. Public research remains original, sourced,
+and separately approved; it cannot contain copied NSE data. Scheduled NSE
+alerts remain disabled pending clarification of unattended use. Tool discovery
+and private informational probing do not grant redistribution permission.
 
 The email adapter uses a separate provider, an idempotency key, an explicit
 free-tier daily budget, verified evidence, and reviewed alert permissions.
@@ -38,4 +41,5 @@ namespace, Cron trigger, and health secret still require provisioning.
 Resend's Free transactional quota is 100 daily and 3,000 monthly. The adapter
 requires a verified sender domain and sending-only API key. Neither service
 is connected to this project. Cloud collection cannot start without source
-permissions and a fresh, validated deployed observation.
+permissions and a fresh, validated deployed observation. Personal on-demand
+queries can run while the Mac is off after owner authentication is provisioned.
