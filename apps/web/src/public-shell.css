@@ -46,3 +46,8 @@ button:focus-visible,input:focus-visible{outline:2px solid #f5c56b;outline-offse
 .private-evidence-form input{width:100%;padding:9px;background:#111b22;color:#e6edf2;border:1px solid #43535e}
 .private-evidence-form button{align-self:end}
 @media(max-width:560px){.private-evidence-form{grid-template-columns:1fr}}
+.private-help{margin:7px 0 14px;color:#9cb1bc;font-size:11px}
+.private-watch-add{display:flex;align-items:end;gap:10px;flex-wrap:wrap;margin:18px 0}
+.private-watch-add label{display:grid;gap:6px;color:#9cb1bc;font-size:11px}
+.private-watch-add input{min-width:180px;padding:9px;background:#111b22;color:#e6edf2;border:1px solid #43535e}
+.private-watch-add button{padding:9px 12px;background:#18343b;color:#e6edf2;border:1px solid #5a8587}

@@ -90,7 +90,7 @@ private enum LocalRunner {
         appItem.submenu = appMenu
         NSApp.mainMenu = menu
 
-        window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 850, height: 570),
+        window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 850, height: 600),
                           styleMask: [.titled, .closable, .miniaturizable, .resizable],
                           backing: .buffered, defer: false)
         window.title = "NSE Research · Private Portfolio"
@@ -100,7 +100,7 @@ private enum LocalRunner {
         NSApp.activate(ignoringOtherApps: true)
         NSWorkspace.shared.notificationCenter.addObserver(self, selector: #selector(refresh(_:)),
             name: NSWorkspace.didWakeNotification, object: nil)
-        status.stringValue = "Enter a passphrase to unlock local holdings."
+        status.stringValue = "Research needs no passphrase. Holdings are optional."
     }
 
     func applicationWillTerminate(_ notification: Notification) {
@@ -150,22 +150,25 @@ private enum LocalRunner {
         header.distribution = .equalSpacing
         status = label("Opening local portfolio…", color: .secondaryLabelColor)
         passphrase = NSSecureTextField()
-        passphrase.placeholderString = "Portfolio passphrase (12+ characters)"
+        passphrase.placeholderString = "Choose a holdings passphrase, or enter your existing one"
         passphrase.font = .monospacedSystemFont(ofSize: 12, weight: .regular)
         let unlock = NSStackView(views: [passphrase,
-            button("Unlock", action: #selector(refresh(_:))),
+            button("Open Holdings", action: #selector(refresh(_:))),
             button("Lock", action: #selector(lock(_:)))])
         unlock.orientation = .horizontal
         unlock.spacing = 8
         passphrase.widthAnchor.constraint(greaterThanOrEqualToConstant: 300).isActive = true
-        let controls = NSStackView(views: [status, button("Refresh", action: #selector(refresh(_:))),
-                                           button("Open Research", action: #selector(openResearch(_:))),
-                                           button("Restore Backup…", action: #selector(restoreBackup(_:))),
-                                           button("Import CSV…", action: #selector(importCSV(_:)))])
+        let controls = NSStackView(views: [status, button("Open Research", action: #selector(openResearch(_:))),
+                                           button("Find Research Key", action: #selector(findResearchKey(_:)))])
         controls.orientation = .horizontal
         controls.distribution = .fill
         controls.spacing = 12
         status.setContentHuggingPriority(.defaultLow, for: .horizontal)
+        let portfolioControls = NSStackView(views: [button("Refresh Holdings", action: #selector(refresh(_:))),
+                                                 button("Restore Backup…", action: #selector(restoreBackup(_:))),
+                                                 button("Import CSV…", action: #selector(importCSV(_:)))])
+        portfolioControls.orientation = .horizontal
+        portfolioControls.spacing = 12
 
         table = NSTableView()
         table.headerView = NSTableHeaderView()
@@ -187,7 +190,7 @@ private enum LocalRunner {
         scroll.hasVerticalScroller = true
         scroll.drawsBackground = false
 
-        let captions = ["Issuer ID", "NSE symbol", "Industry", "Shares", "Average cost ₹"]
+        let captions = ["NSE symbol", "Shares owned", "Average cost ₹"]
         fields = captions.map { caption in
             let field = NSTextField()
             field.placeholderString = caption
@@ -198,14 +201,14 @@ private enum LocalRunner {
         entry.orientation = .horizontal
         entry.distribution = .fill
         entry.spacing = 8
-        fields[0].widthAnchor.constraint(equalToConstant: 150).isActive = true
-        fields[1].widthAnchor.constraint(equalToConstant: 130).isActive = true
-        fields[2].widthAnchor.constraint(equalToConstant: 180).isActive = true
-        fields[3].widthAnchor.constraint(equalToConstant: 80).isActive = true
-        fields[4].widthAnchor.constraint(equalToConstant: 125).isActive = true
-        let stack = NSStackView(views: [header, unlock, controls, scroll,
-                                        label("ADD OR REPLACE POSITION", size: 11, color: .systemYellow),
+        fields[0].widthAnchor.constraint(equalToConstant: 240).isActive = true
+        fields[1].widthAnchor.constraint(equalToConstant: 125).isActive = true
+        fields[2].widthAnchor.constraint(equalToConstant: 165).isActive = true
+        let stack = NSStackView(views: [header, controls, unlock, portfolioControls, scroll,
+                                        label("OPTIONAL HOLDINGS · WATCHLIST STOCKS NEED NO SHARES", size: 11, color: .systemYellow),
                                         entry,
+                                        label("First save creates your encrypted portfolio. Keep its passphrase safe.",
+                                              size: 10, color: .secondaryLabelColor),
                                         label("CSV: issuerId,symbol,industry,quantity,averageCostInr",
                                               size: 10, color: .secondaryLabelColor),
                                         label("Back up holdings.enc and holdings.salt together. No passphrase reset.",
@@ -259,7 +262,10 @@ private enum LocalRunner {
                 case .success(let snapshot):
                     self.positions = snapshot.positions
                     self.table.reloadData()
-                    self.status.stringValue = "Stored on this Mac · \(snapshot.positions.count) positions · \(snapshot.updatedAt)"
+                    let folder = NSHomeDirectory() + "/Library/Application Support/NSE Research Workspace/holdings.enc"
+                    self.status.stringValue = snapshot.positions.isEmpty && !FileManager.default.fileExists(atPath: folder)
+                        ? "No holdings yet. First save sets your passphrase."
+                        : "Stored on this Mac · \(snapshot.positions.count) positions · \(snapshot.updatedAt)"
                 case .failure(let error):
                     self.status.stringValue = (error as? LocalizedError)?.errorDescription ?? "Local portfolio unavailable."
                 }
@@ -292,6 +298,21 @@ private enum LocalRunner {
         NSApp.activate(ignoringOtherApps: true)
     }
 
+    @objc private func findResearchKey(_ sender: Any?) {
+        guard let location = Bundle.main.resourceURL?.appendingPathComponent("owner-token-path.txt"),
+              let raw = try? String(contentsOf: location, encoding: .utf8) else {
+            status.stringValue = "Research key location unavailable."
+            return
+        }
+        let path = raw.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard FileManager.default.fileExists(atPath: path) else {
+            status.stringValue = "Research key file missing on this Mac."
+            return
+        }
+        NSWorkspace.shared.activateFileViewerSelecting([URL(fileURLWithPath: path)])
+        status.stringValue = "Open the selected key file. Paste it into Research."
+    }
+
     @objc private func lock(_ sender: Any?) {
         guard !busy else { return }
         passphrase.stringValue = ""
@@ -301,10 +322,13 @@ private enum LocalRunner {
     }
 
     @objc private func save(_ sender: Any?) {
-        execute(["command": "set", "position": ["issuerId": fields[0].stringValue,
-                 "symbol": fields[1].stringValue, "industry": fields[2].stringValue,
-                 "quantity": Int(fields[3].stringValue) ?? 0,
-                 "averageCostInr": Double(fields[4].stringValue) ?? -1]])
+        let symbol = fields[0].stringValue.trimmingCharacters(in: .whitespacesAndNewlines).uppercased()
+        let existing = positions.first { $0.symbol == symbol }
+        let issuerId = existing?.issuerId ?? symbol.replacingOccurrences(of: "&", with: "-AND-")
+        execute(["command": "set", "position": ["issuerId": issuerId,
+                 "symbol": symbol, "industry": existing?.industry ?? "Unclassified",
+                 "quantity": Int(fields[1].stringValue) ?? 0,
+                 "averageCostInr": Double(fields[2].stringValue) ?? -1]])
     }
 
     @objc private func restoreBackup(_ sender: Any?) {

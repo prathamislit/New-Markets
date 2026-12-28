@@ -9,7 +9,7 @@ afterEach(() => {cleanup(); localStorage.clear();});
 it("requires dated linked evidence before calculating market and sector shares", () => {
   render(<CompanyEvidence symbol="RELIANCE" price={100} priceAsOf="2026-12-28T09:00:00Z" />);
   expect(screen.getAllByText("Unavailable").length).toBeGreaterThan(2);
-  fireEvent.click(screen.getByRole("button", {name: "Add sourced evidence"}));
+  fireEvent.click(screen.getByRole("button", {name: "Optional: add your own sources"}));
   fireEvent.change(screen.getByLabelText("Reporting period (e.g. FY2026)"), {target: {value: "FY2026"}});
   fireEvent.change(screen.getByLabelText("Issuer filing URL"), {target: {value: "https://example.com/issuer.pdf"}});
   fireEvent.change(screen.getByLabelText("Same-industry NSE peer calculation URL"), {target: {value: "https://example.com/peers.pdf"}});

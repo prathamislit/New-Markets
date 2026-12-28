@@ -67,6 +67,28 @@ symbols are stored. Enter the owner token, select Watchlist, and load the cloud
 copy. Resolve any browser/cloud difference before editing. Changes use the
 Blob revision to reject stale device writes. Holdings never sync to Vercel.
 
+## First-use guide
+
+Open Research without unlocking holdings. The private research key was generated
+for this installation. Click **Find Research Key** in the Mac app, open the
+selected `owner-token.txt`, and paste its contents into Research. Never publish
+that key. It stays in the Research window's memory only.
+
+The portfolio is optional. Choose a 12-character-or-longer passphrase only
+when recording shares you own. Enter a symbol, shares owned, and average INR
+cost under **Optional Holdings**, then click **Save**. The first save encrypts
+your holding with that passphrase. Keep it: it cannot reset.
+
+The Research Watchlist is independent of holdings. Type a symbol directly
+into Watchlist and click **Add to watchlist**. No quantity or cost is needed.
+Without the research key, it stays in this browser. With the key, load the
+cloud watchlist to synchronize across devices.
+
+Entering a symbol fetches dated price, volume, returns, and corporate actions
+on demand. The current NSE MCP feeds do not provide comprehensive financial
+statements, acquisition filings, peer revenue totals, or news. The optional
+source editor is for owner-provided evidence; missing numbers remain blank.
+
 For legacy Keychain migration, an isolated check can run locally:
 
 ```sh

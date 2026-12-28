@@ -98,10 +98,13 @@ export async function handlePrivateTechnicals(request: Request, env: Record<stri
   if (!body || Object.keys(body).length !== 1 || typeof symbol !== "string" || !validSymbol.test(symbol))
     return Response.json({status: "invalid_symbol"}, {status: 400, headers: privateHeaders});
   try {
-    const [performance, volume, average20, average50] = await Promise.all([
+    const toDate = new Date().toISOString().slice(0, 10);
+    const fromDate = new Date(Date.now() - 365 * 86_400_000).toISOString().slice(0, 10);
+    const [performance, volume, average20, average50, corporate] = await Promise.all([
       tool("get_price_performance", {symbol}), tool("get_volume_analysis", {symbol, days: 30}),
-      tool("moving_average", {symbol, days: 20}), tool("moving_average", {symbol, days: 50})
-    ]) as [Record<string, unknown>, Record<string, unknown>, unknown, unknown];
+      tool("moving_average", {symbol, days: 20}), tool("moving_average", {symbol, days: 50}),
+      tool("get_corporate_actions", {symbol, fromDate, toDate}).catch(() => null)
+    ]) as [Record<string, unknown>, Record<string, unknown>, unknown, unknown, Record<string, unknown> | null];
     const asOf = date(performance.last_date);
     const lastClose = finite(performance.last_close);
     const recent = Array.isArray(volume.recent_5_days) ? volume.recent_5_days.at(-1) as Record<string, unknown> : null;
@@ -115,10 +118,18 @@ export async function handlePrivateTechnicals(request: Request, env: Record<stri
       const item = rawReturns[period];
       returns[period] = item && typeof item === "object" ? finite((item as Record<string, unknown>).return_pct) : null;
     }
+    const actions = corporate?.symbol === symbol && Array.isArray(corporate.actions) ?
+      corporate.actions.filter(item => item && typeof item === "object")
+        .map(item => item as Record<string, unknown>)
+        .filter(item => typeof item.exDate === "string" && date(item.exDate) &&
+          item.exDate >= fromDate && item.exDate <= toDate &&
+          typeof item.actionType === "string" && /^[A-Z_ ]{1,40}$/.test(item.actionType) &&
+          typeof item.purpose === "string" && item.purpose.length <= 250)
+        .slice(0, 20).map(item => ({exDate: item.exDate, type: item.actionType, purpose: item.purpose})) : null;
     return Response.json({status: "informational", symbol, asOf, sourceUrl: bhavcopyEndpoint,
       lastClose, sma20: finite(average20), sma50: finite(average50),
       volume: finite(volume.last_volume), averageVolume30: finite(volume.avg_volume),
-      volumeVsAveragePercent: finite(volume.last_vs_avg_pct), returns,
+      volumeVsAveragePercent: finite(volume.last_vs_avg_pct), returns, corporateActions: actions,
       method: "NSE Bhavcopy closing prices and trading volume; source trading date shown."},
       {headers: privateHeaders});
   } catch { return Response.json({status: "unavailable"}, {status: 503, headers: privateHeaders}); }

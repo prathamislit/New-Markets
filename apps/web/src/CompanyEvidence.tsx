@@ -60,7 +60,9 @@ export function CompanyEvidence({symbol, price, priceAsOf}: {symbol: string; pri
   }
   const metric = (label: string, value: string) => <div><span>{label}</span><strong>{value || "Unavailable"}</strong></div>;
   return <section className="private-technical">
-    <h3>Financials and corporate events · owner evidence</h3>
+    <h3>Financials, sector share, news, and deals</h3>
+    <p>Automatic filing and news coverage is unavailable.</p>
+    <p>Manual evidence is optional. Empty fields are never estimates.</p>
     <p>{evidence.period || "Period missing"} · INR crore. Values require issuer filings.</p>
     <div className="public-table">
       {metric("Revenue", evidence.revenue)}{metric("Profit", evidence.profit)}
@@ -74,7 +76,7 @@ export function CompanyEvidence({symbol, price, priceAsOf}: {symbol: string; pri
     <p>News: {evidence.news && safeLink(evidence.newsUrl) ? <a href={evidence.newsUrl} target="_blank" rel="noreferrer">{evidence.news}</a> : "Unavailable"}</p>
     <p>Deals: {evidence.deals && safeLink(evidence.dealsUrl) ? <a href={evidence.dealsUrl} target="_blank" rel="noreferrer">{evidence.deals}</a> : "Unavailable"}</p>
     {filing && <p><a href={filing} target="_blank" rel="noreferrer">Issuer filing</a>{sector && <> · <a href={sector} target="_blank" rel="noreferrer">Industry denominator</a></>}</p>}
-    <button type="button" onClick={() => setEditing(!editing)}>{editing ? "Close evidence editor" : "Add sourced evidence"}</button>
+    <button type="button" onClick={() => setEditing(!editing)}>{editing ? "Close evidence editor" : "Optional: add your own sources"}</button>
     {editing && <div className="private-evidence-form">
       {fields.map(([field, label]) => <label key={field}>{label}
         <input value={draft[field]} onChange={event => setDraft({...draft, [field]: event.target.value})} />
