@@ -56,6 +56,20 @@ swiftc -DPORTFOLIO_KEYCHAIN_TEST -parse-as-library mac-helper/PortfolioKeychain.
 It creates and deletes only a uniquely named test item. The main key is never
 read by this check. Do not promote the Mac app as operational before it passes.
 
+## Local research drafts
+
+`mac-helper/drafts.ts` accepts dated, verified facts with explicit local
+inference and storage rights. It creates separate explanation, thesis, and
+challenge sections. Each item names a known evidence ID. Numeric text,
+investment instructions, unknown citations, and unsupported deal assertions
+fail closed. `mac-helper/review-queue.ts` persists pending, blocked, and review
+states privately. Model failure never creates approval or publication.
+
+DATASHRINE contains a Qwen model, but the local LM Studio service was
+unavailable in this environment. No real model benchmark, Mac editorial UI,
+signed export, or live report is claimed. The existing publication gate still
+requires an explicit local signature and verified public rights.
+
 ## Project layout
 
 | Directory | Responsibility |
