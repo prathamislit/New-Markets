@@ -20,6 +20,7 @@
     "packages/**/*.ts",
     "workers/**/*.ts",
     "scripts/**/*.ts",
+    "mac-helper/**/*.ts",
     "e2e/**/*.ts",
     "*.config.ts"
   ]
