@@ -26,6 +26,7 @@ interface Technicals {
   lastClose: number; sma20: number | null; sma50: number | null;
   volume: number | null; averageVolume30: number | null;
   volumeVsAveragePercent: number | null; returns: Record<string, number | null>;
+  corporateActions: {exDate: string; type: string; purpose: string}[] | null;
 }
 
 const key = "nse-private-symbols-v1";
@@ -45,6 +46,7 @@ export function PrivateWorkspace() {
   const [state, setState] = useState("Enter your owner token to query NSE.");
   const [busy, setBusy] = useState(false);
   const [watchlist, setWatchlist] = useState(saved);
+  const [watchSymbol, setWatchSymbol] = useState("");
   const [cloud, setCloud] = useState<{symbols: string[]; revision: string | null} | null>(null);
   const [cloudReady, setCloudReady] = useState(false);
   const [view, setView] = useState(0);
@@ -145,6 +147,29 @@ export function PrivateWorkspace() {
     finally {setBusy(false);}
   }
 
+  async function addWatchlistSymbol() {
+    const entry = watchSymbol.trim().toUpperCase();
+    if (!/^[A-Z0-9][A-Z0-9&.-]{0,24}$/.test(entry)) {setState("Enter an NSE ticker, such as RELIANCE."); return;}
+    if (watchlist.includes(entry)) {setState("Already on your watchlist."); return;}
+    if (watchlist.length >= 50) {setState("Watchlist limit: 50 symbols."); return;}
+    if (token) {
+      setBusy(true);
+      try {
+        const response = await fetch("/api/private-search", {method: "POST", cache: "no-store",
+          headers: {Authorization: `Bearer ${token}`, "Content-Type": "application/json"},
+          body: JSON.stringify({query: entry})});
+        const result = await response.json() as {status: string; matches?: Match[]};
+        if (!response.ok || !result.matches?.some(match => match.symbol === entry)) {
+          setState(response.status === 401 ? "Research key rejected." : "Ticker unverified. Check its NSE symbol.");
+          return;
+        }
+      } catch {setState("Ticker verification unavailable. Try again later."); return;}
+      finally {setBusy(false);}
+    }
+    setWatchSymbol("");
+    await update([...watchlist, entry]);
+  }
+
   const sections = ["Company search", "Watchlist", "Market map", "Daily research brief"];
   return <div className="public-shell">
     <header className="public-head">
@@ -158,11 +183,12 @@ export function PrivateWorkspace() {
       <span className="public-status">PRIVATE / ON DEMAND</span>
     </header>
     <div className="private-token">
-      <label htmlFor="owner-token">Owner token</label>
+      <label htmlFor="owner-token">Private research key</label>
       <input id="owner-token" type="password" value={token} autoComplete="off"
-        onChange={event => setToken(event.target.value)} placeholder="Held only until this page closes" />
+        onChange={event => setToken(event.target.value)} placeholder="Find Research Key in the Mac app" />
       <button type="button" onClick={() => {setToken(""); setQuote(null); setTechnicals(null); setCloudReady(false); setState("Locked.");}}>Lock</button>
     </div>
+    <p className="private-help">This key is pre-generated. It differs from your optional holdings passphrase.</p>
     <nav className="public-nav" aria-label="Private modules">
       {sections.map((title, index) => <button key={title} type="button" aria-current={view === index ? "page" : undefined}
         onClick={() => setView(index)}><span>{String(index + 1).padStart(2, "0")}</span>{title}</button>)}
@@ -200,14 +226,27 @@ export function PrivateWorkspace() {
             {Object.entries(technicals.returns).map(([period, value]) => <div key={period}><span>{period} return</span><strong>{value === null ? "Unavailable" : `${value}%`}</strong></div>)}
           </div>
           <a href={technicals.sourceUrl} target="_blank" rel="noreferrer">NSE Bhavcopy source</a>
+          <h3>Corporate actions · last 12 months</h3>
+          {technicals.corporateActions === null ? <p>Action feed unavailable.</p> :
+            technicals.corporateActions.length ? technicals.corporateActions.map(action =>
+              <p key={`${action.exDate}-${action.type}`}>{action.exDate} · {action.type} · {action.purpose}</p>) :
+              <p>No actions returned for this period.</p>}
+          <p>Corporate actions do not establish acquisition history.</p>
         </section>}
         <CompanyEvidence key={quote.symbol} symbol={quote.symbol} price={quote.price} priceAsOf={quote.asOf} />
         <button type="button" disabled={busy || watchlist.includes(quote.symbol)} onClick={() => {void update([...watchlist, quote.symbol]);}}>Save to watchlist</button>
       </article>}
       {view === 1 && <article className="private-quote">
+        <p>Follow companies without owning shares. Holdings are separate.</p>
+        <form className="private-watch-add" onSubmit={event => {event.preventDefault(); void addWatchlistSymbol();}}>
+          <label htmlFor="watch-symbol">NSE symbol to follow</label>
+          <input id="watch-symbol" value={watchSymbol} placeholder="TCS" autoComplete="off"
+            onChange={event => setWatchSymbol(event.target.value)} />
+          <button type="submit" disabled={busy || !watchSymbol.trim()}>Add to watchlist</button>
+        </form>
         <p>Only symbols sync. Holdings remain encrypted on your Mac.</p>
         <button type="button" disabled={busy || !token} onClick={() => {void loadCloud();}}>Load cloud watchlist</button>
-        <p>{cloudReady ? "Cloud synced" : "Browser copy only"}</p>
+        <p>{cloudReady ? "Cloud synced" : "Browser copy only · enter the key and load cloud to sync"}</p>
         {cloud && !cloudReady && <div className="private-row">
           <button type="button" onClick={() => {saveLocal(cloud.symbols); setCloudReady(true); setState("Using cloud copy.");}}>Use cloud copy</button>
           <button type="button" onClick={() => {void update(watchlist, true);}}>Upload browser copy</button>

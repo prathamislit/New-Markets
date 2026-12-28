@@ -18,7 +18,7 @@ it("queries only after token entry and keeps credentials ephemeral", async () =>
   vi.stubGlobal("fetch", fetcher);
   render(<PrivateWorkspace />);
   expect(screen.getByRole("button", {name: "Search company"}).hasAttribute("disabled")).toBe(true);
-  fireEvent.change(screen.getByLabelText("Owner token"), {target: {value: "private-test-token"}});
+  fireEvent.change(screen.getByLabelText("Private research key"), {target: {value: "private-test-token"}});
   fireEvent.change(screen.getByLabelText("NSE company or symbol"), {target: {value: "reliance"}});
   fireEvent.click(screen.getByRole("button", {name: "Search company"}));
   await waitFor(() => expect(screen.getByText("₹100")).toBeTruthy());
@@ -39,11 +39,20 @@ it("uploads an existing browser list and enables cloud sync", async () => {
       {status: "ok", symbols: [], revision: null})));
   vi.stubGlobal("fetch", fetcher);
   render(<PrivateWorkspace />);
-  fireEvent.change(screen.getByLabelText("Owner token"), {target: {value: "test-owner-token"}});
+  fireEvent.change(screen.getByLabelText("Private research key"), {target: {value: "test-owner-token"}});
   fireEvent.click(screen.getByRole("button", {name: /Watchlist/}));
   fireEvent.click(screen.getByRole("button", {name: "Load cloud watchlist"}));
   await waitFor(() => expect(screen.getByRole("button", {name: "Upload browser copy"})).toBeTruthy());
   fireEvent.click(screen.getByRole("button", {name: "Upload browser copy"}));
   await waitFor(() => expect(screen.getByText("Cloud synced")).toBeTruthy());
   expect(fetcher).toHaveBeenCalledWith("/api/private-watchlist", expect.objectContaining({method: "PUT"}));
+});
+
+it("follows an unowned ticker without a portfolio", async () => {
+  render(<PrivateWorkspace />);
+  fireEvent.click(screen.getByRole("button", {name: /Watchlist/}));
+  fireEvent.change(screen.getByLabelText("NSE symbol to follow"), {target: {value: "tcs"}});
+  fireEvent.click(screen.getByRole("button", {name: "Add to watchlist"}));
+  await waitFor(() => expect(screen.getByRole("button", {name: "TCS"})).toBeTruthy());
+  expect(localStorage.getItem("nse-private-symbols-v1")).toBe('["TCS"]');
 });

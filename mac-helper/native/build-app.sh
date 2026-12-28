@@ -20,6 +20,7 @@ SWIFT_MODULECACHE_PATH="$build/module-cache" CLANG_MODULE_CACHE_PATH="$build/cla
   swiftc -sdk "$sdk" -parse-as-library -O "$root/mac-helper/native/NSEPortfolioApp.swift" \
   -o "$app/Contents/MacOS/NSEPortfolio"
 cp "$root/mac-helper/native/Info.plist" "$app/Contents/Info.plist"
+printf '%s\n' "$root/.secrets/owner-token.txt" > "$app/Contents/Resources/owner-token-path.txt"
 cp "$node_bin" "$app/Contents/Resources/node"
 cp "$root/mac-helper/portfolio-cli.ts" "$app/Contents/Resources/project/mac-helper/portfolio-cli.ts"
 cp "$root/packages/portfolio/src/"*.ts "$app/Contents/Resources/project/packages/portfolio/src/"
