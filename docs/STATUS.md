@@ -6,9 +6,9 @@ also remain open. Passing CI alone never closes an operational gate.
 
 | # | Workstream | Current evidence | Gate to close |
 | --- | --- | --- | --- |
-| 1 | Source rights and NSE coverage | Personal queries permitted; automated reuse denied; one stale observation | Owner provision, dated Nifty 50 roster, fresh deployed observation; separate scheduled-use permission |
-| 2 | Watchlist, brief, alerts, email | Synthetic UI, evaluation contracts, rights-gated email adapter | Durable owner state, configured scheduler and sender, confirmed live delivery |
-| 3 | Private Mac portfolio | Encrypted store, CSV, Dock source | Provisioned device-only Keychain, live GUI, isolation and wake checks |
+| 1 | Source rights and NSE coverage | Owner route and dated quote contract; automated reuse denied | Owner provision, fresh deployed observation, dated roster, scheduled-use permission |
+| 2 | Watchlist, brief, alerts, email | Private browser watchlist, synthetic contracts, gated email adapter | Durable owner state, scheduler and sender, confirmed live delivery |
+| 3 | Private Mac portfolio | Passphrase encryption, CSV, GUI launch, packaged CLI roundtrip | Unlocked GUI, wake, and isolation checks on the user's Mac |
 | 4 | Qwen and editorial approval | Source-fenced drafts and durable review queue | Real model benchmark, Mac review UI, signed export |
 | 5 | Release operations | CI and fail-closed public shell | Deployed artifact match, rollback, seven-day unattended soak |
 | 6 | Wider coverage and iPhone push | Planned only | Permitted Nifty 500 data, quotas, real-device notification checks |

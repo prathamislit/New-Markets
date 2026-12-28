@@ -1,7 +1,7 @@
 import {homedir} from "node:os";
 import {isAbsolute,join,resolve} from "node:path";
 import {fileURLToPath} from "node:url";
-import {importPositionsCsv,LocalPortfolioStore,MacKeychainProvider,setPosition,validatePosition} from "../packages/portfolio/src/index.ts";
+import {importPositionsCsv,LocalPortfolioStore,PassphraseKeyProvider,setPosition,validatePosition} from "../packages/portfolio/src/index.ts";
 import type {PortfolioSnapshot} from "../packages/portfolio/src/index.ts";
 
 const empty=(at:Date):PortfolioSnapshot=>({schemaVersion:1,updatedAt:at.toISOString(),positions:[]});
@@ -46,19 +46,21 @@ async function readRequest():Promise<unknown> {
   return JSON.parse(Buffer.concat(chunks).toString("utf8"));
 }
 
-function localStore():LocalPortfolioStore {
+function localStore(passphrase:string):LocalPortfolioStore {
   if(process.platform!=="darwin") throw new Error("Mac-only portfolio");
-  const helper=process.env.NSE_PORTFOLIO_KEYCHAIN;
-  if(!helper || !isAbsolute(helper)) throw new Error("Missing Keychain helper");
   const directory=process.env.NSE_PORTFOLIO_DIR ?? join(homedir(),"Library","Application Support","NSE Research Workspace");
   if(!isAbsolute(directory)) throw new Error("Portfolio directory must be absolute");
-  return new LocalPortfolioStore(join(directory,"holdings.enc"),new MacKeychainProvider(helper));
+  const path=join(directory,"holdings.enc");
+  return new LocalPortfolioStore(path,new PassphraseKeyProvider(join(directory,"holdings.salt"),passphrase,path));
 }
 
 if(process.argv[1] && resolve(process.argv[1])===fileURLToPath(import.meta.url)) {
   try {
     if(process.argv.length!==2) throw new TypeError("Arguments forbidden");
-    const result=await runPortfolioCommand(await readRequest(),localStore(),new Date());
+    const input=await readRequest() as Record<string,unknown>;
+    if(!input || typeof input!=="object" || Array.isArray(input) || typeof input.passphrase!=="string") throw new TypeError("Missing passphrase");
+    const {passphrase,...request}=input;
+    const result=await runPortfolioCommand(request,localStore(passphrase),new Date());
     process.stdout.write(JSON.stringify(result)+"\n");
   } catch {
     // Never emit holdings, raw CSV, paths, or Keychain diagnostics.

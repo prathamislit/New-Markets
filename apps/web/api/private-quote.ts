@@ -126,9 +126,19 @@ export async function handlePrivateQuote(request: Request, env: Record<string, s
     if (stock?.symbol !== symbol || stock.series !== "EQ" || typeof stock.lastTradedPrice !== "number" ||
         !Number.isFinite(stock.lastTradedPrice) || stock.lastTradedPrice <= 0 || !Number.isFinite(asOf) ||
         !Number.isFinite(cacheAt) || asOf > cacheAt || cacheAt > now.getTime()) throw new Error("Invalid quote");
+    const optional = (field: string): number | null => {
+      const value = stock[field];
+      return typeof value === "number" && Number.isFinite(value) && value >= 0 ? value : null;
+    };
+    const percent = stock.perChange;
     return Response.json({status: "informational", symbol, price: stock.lastTradedPrice,
       asOf: new Date(asOf).toISOString(), cacheUpdatedAt: new Date(cacheAt).toISOString(),
-      stale: now.getTime() - asOf > 15 * 60_000, unit: "INR_per_share", sourceUrl: endpoint},
+      stale: now.getTime() - asOf > 15 * 60_000, unit: "INR_per_share", sourceUrl: endpoint,
+      open: optional("openPrice"), high: optional("highPrice"), low: optional("lowPrice"),
+      previousClose: optional("preClosePrice"),
+      changePercent: typeof percent === "number" && Number.isFinite(percent) ? percent : null,
+      volume: optional("volume"), fiftyTwoWeekHigh: optional("fiftyTwoWeekHigh"),
+      fiftyTwoWeekLow: optional("fiftyTwoWeekLow")},
       {status: 200, headers: noStore});
   } catch { return Response.json({status: "unavailable"}, {status: 503, headers: noStore}); }
 }

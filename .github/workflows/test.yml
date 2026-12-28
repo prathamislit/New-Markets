@@ -9,6 +9,36 @@ permissions:
   contents: read
 
 jobs:
+  mac_app:
+    runs-on: macos-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22.23.1
+      - name: Build and verify unsigned Dock app
+        run: |
+          sh mac-helper/native/build-app.sh
+          codesign --verify --deep --strict 'dist/NSE Research.app'
+      - name: Exercise packaged encrypted portfolio
+        run: |
+          python3 - <<'PY'
+          import json, os, subprocess, tempfile
+          runner=os.path.abspath('dist/NSE Research.app/Contents/Resources/portfolio-runner')
+          with tempfile.TemporaryDirectory() as root:
+              env={**os.environ,'NSE_PORTFOLIO_DIR':os.path.join(root,'private')}
+              def call(payload):
+                  payload['passphrase']='ci-only disposable passphrase'
+                  result=subprocess.run([runner],input=json.dumps(payload),text=True,capture_output=True,env=env,timeout=15)
+                  if result.returncode: raise RuntimeError('Packaged portfolio operation failed')
+                  return json.loads(result.stdout)
+              assert call({'command':'list'})['positions']==[]
+              assert call({'command':'set','position':{'issuerId':'issuer-a','symbol':'ALPHA','industry':'Banks','quantity':2,'averageCostInr':100}})['saved']
+              assert len(call({'command':'list'})['positions'])==1
+          PY
   checks:
     runs-on: ubuntu-latest
     timeout-minutes: 20

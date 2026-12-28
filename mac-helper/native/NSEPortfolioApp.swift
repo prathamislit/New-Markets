@@ -72,6 +72,7 @@ private enum LocalRunner {
     private var window: NSWindow!
     private var table: NSTableView!
     private var status: NSTextField!
+    private var passphrase: NSSecureTextField!
     private var positions: [Position] = []
     private var fields: [NSTextField] = []
     private var buttons: [NSButton] = []
@@ -97,7 +98,7 @@ private enum LocalRunner {
         NSApp.activate(ignoringOtherApps: true)
         NSWorkspace.shared.notificationCenter.addObserver(self, selector: #selector(refresh(_:)),
             name: NSWorkspace.didWakeNotification, object: nil)
-        refresh(nil)
+        status.stringValue = "Enter a passphrase to unlock local holdings."
     }
 
     func applicationWillTerminate(_ notification: Notification) {
@@ -146,7 +147,17 @@ private enum LocalRunner {
         header.orientation = .horizontal
         header.distribution = .equalSpacing
         status = label("Opening local portfolio…", color: .secondaryLabelColor)
+        passphrase = NSSecureTextField()
+        passphrase.placeholderString = "Portfolio passphrase (12+ characters)"
+        passphrase.font = .monospacedSystemFont(ofSize: 12, weight: .regular)
+        let unlock = NSStackView(views: [passphrase,
+            button("Unlock", action: #selector(refresh(_:))),
+            button("Lock", action: #selector(lock(_:)))])
+        unlock.orientation = .horizontal
+        unlock.spacing = 8
+        passphrase.widthAnchor.constraint(greaterThanOrEqualToConstant: 300).isActive = true
         let controls = NSStackView(views: [status, button("Refresh", action: #selector(refresh(_:))),
+                                           button("Open Research", action: #selector(openResearch(_:))),
                                            button("Restore Backup…", action: #selector(restoreBackup(_:))),
                                            button("Import CSV…", action: #selector(importCSV(_:)))])
         controls.orientation = .horizontal
@@ -186,17 +197,19 @@ private enum LocalRunner {
         entry.spacing = 8
         fields[3].widthAnchor.constraint(equalToConstant: 80).isActive = true
         fields[4].widthAnchor.constraint(equalToConstant: 125).isActive = true
-        let stack = NSStackView(views: [header, controls, scroll,
+        let stack = NSStackView(views: [header, unlock, controls, scroll,
                                         label("ADD OR REPLACE POSITION", size: 11, color: .systemYellow),
                                         entry,
                                         label("CSV: issuerId,symbol,industry,quantity,averageCostInr",
+                                              size: 10, color: .secondaryLabelColor),
+                                        label("Back up holdings.enc and holdings.salt together. No passphrase reset.",
                                               size: 10, color: .secondaryLabelColor)])
         stack.orientation = .vertical
         stack.alignment = .leading
         stack.spacing = 15
         stack.translatesAutoresizingMaskIntoConstraints = false
         root.addSubview(stack)
-        for view in [header, controls, scroll, entry] {
+        for view in [header, unlock, controls, scroll, entry] {
             view.translatesAutoresizingMaskIntoConstraints = false
             view.widthAnchor.constraint(equalTo: stack.widthAnchor).isActive = true
         }
@@ -217,13 +230,20 @@ private enum LocalRunner {
 
     private func execute(_ request: [String: Any]) {
         guard !busy else { return }
+        let secret = passphrase.stringValue
+        guard secret.count >= 12 else {
+            status.stringValue = "Enter at least 12 passphrase characters."
+            return
+        }
+        var securedRequest = request
+        securedRequest["passphrase"] = secret
         setBusy(true)
         status.stringValue = "Working locally…"
         DispatchQueue.global(qos: .userInitiated).async {
             let result: Result<Snapshot, Error>
             do {
-                if request["command"] as? String != "list" { _ = try LocalRunner.run(request) }
-                let data = try LocalRunner.run(["command": "list"])
+                if request["command"] as? String != "list" { _ = try LocalRunner.run(securedRequest) }
+                let data = try LocalRunner.run(["command": "list", "passphrase": secret])
                 let snapshot = try JSONDecoder().decode(Snapshot.self, from: data)
                 guard snapshot.schemaVersion == 1 else { throw LocalRunner.RunnerError.failed }
                 result = .success(snapshot)
@@ -243,6 +263,19 @@ private enum LocalRunner {
     }
 
     @objc private func refresh(_ sender: Any?) { execute(["command": "list"]) }
+
+    @objc private func openResearch(_ sender: Any?) {
+        guard let url = URL(string: "https://new-markets-canary.vercel.app/private") else { return }
+        NSWorkspace.shared.open(url)
+    }
+
+    @objc private func lock(_ sender: Any?) {
+        guard !busy else { return }
+        passphrase.stringValue = ""
+        positions = []
+        table.reloadData()
+        status.stringValue = "Locked. Enter your passphrase to unlock."
+    }
 
     @objc private func save(_ sender: Any?) {
         execute(["command": "set", "position": ["issuerId": fields[0].stringValue,
@@ -265,6 +298,11 @@ private enum LocalRunner {
 
     @objc private func importCSV(_ sender: Any?) {
         guard !busy else { return }
+        let secret = passphrase.stringValue
+        guard secret.count >= 12 else {
+            status.stringValue = "Unlock the portfolio first."
+            return
+        }
         let panel = NSOpenPanel()
         panel.allowedContentTypes = [.commaSeparatedText, .plainText]
         panel.allowsMultipleSelection = false
@@ -277,7 +315,7 @@ private enum LocalRunner {
             let fileSize = (try? FileManager.default.attributesOfItem(atPath: url.path)[.size]) as? NSNumber
             let csv = fileSize != nil && fileSize!.intValue <= 1_500_000
                 ? try? String(contentsOf: url, encoding: .utf8) : nil
-            let preview = csv.flatMap { try? LocalRunner.run(["command": "preview-csv", "csv": $0]) }
+            let preview = csv.flatMap { try? LocalRunner.run(["command": "preview-csv", "csv": $0, "passphrase": secret]) }
             let snapshot = preview.flatMap { try? JSONDecoder().decode(Snapshot.self, from: $0) }
             DispatchQueue.main.async {
                 self.setBusy(false)
