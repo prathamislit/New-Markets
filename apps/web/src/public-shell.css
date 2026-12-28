@@ -38,3 +38,11 @@ button:focus-visible,input:focus-visible{outline:2px solid #f5c56b;outline-offse
 .private-quote h2{font-size:16px}.private-price{font-size:36px;font-weight:600;margin:10px 0 24px}
 .private-quote a{color:#83ddd6}.private-row{display:flex;justify-content:space-between;max-width:500px;border-bottom:1px solid #34434c;padding:7px 0}
 @media(max-width:560px){.private-token{flex-wrap:wrap}.private-token input{min-width:0;width:100%}}
+.private-technical{border-top:1px solid #34434c;margin-top:22px;padding:18px 0}
+.private-technical h3{font-size:14px;color:#83ddd6}
+.private-technical a{color:#83ddd6}
+.private-evidence-form{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px;margin:18px 0}
+.private-evidence-form label{display:grid;gap:6px;color:#9cb1bc;font-size:11px}
+.private-evidence-form input{width:100%;padding:9px;background:#111b22;color:#e6edf2;border:1px solid #43535e}
+.private-evidence-form button{align-self:end}
+@media(max-width:560px){.private-evidence-form{grid-template-columns:1fr}}

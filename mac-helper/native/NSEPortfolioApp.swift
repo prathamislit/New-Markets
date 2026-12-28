@@ -1,6 +1,7 @@
 import AppKit
 import Foundation
 import UniformTypeIdentifiers
+import WebKit
 
 private struct Position: Decodable {
     let issuerId: String
@@ -61,7 +62,7 @@ private enum LocalRunner {
         var errorDescription: String? {
             switch self {
             case .unavailable: "Local helper unavailable. Rebuild the app."
-            case .failed: "Operation failed. Check inputs and unlocked Keychain."
+            case .failed: "Operation failed. Check inputs and portfolio passphrase."
             }
         }
     }
@@ -77,6 +78,7 @@ private enum LocalRunner {
     private var fields: [NSTextField] = []
     private var buttons: [NSButton] = []
     private var busy = false
+    private var researchWindow: NSWindow?
 
     func applicationDidFinishLaunching(_ notification: Notification) {
         NSApp.setActivationPolicy(.regular)
@@ -194,7 +196,11 @@ private enum LocalRunner {
         }
         let entry = NSStackView(views: fields + [button("Save", action: #selector(save(_:)))])
         entry.orientation = .horizontal
+        entry.distribution = .fill
         entry.spacing = 8
+        fields[0].widthAnchor.constraint(equalToConstant: 150).isActive = true
+        fields[1].widthAnchor.constraint(equalToConstant: 130).isActive = true
+        fields[2].widthAnchor.constraint(equalToConstant: 180).isActive = true
         fields[3].widthAnchor.constraint(equalToConstant: 80).isActive = true
         fields[4].widthAnchor.constraint(equalToConstant: 125).isActive = true
         let stack = NSStackView(views: [header, unlock, controls, scroll,
@@ -265,8 +271,24 @@ private enum LocalRunner {
     @objc private func refresh(_ sender: Any?) { execute(["command": "list"]) }
 
     @objc private func openResearch(_ sender: Any?) {
+        if let researchWindow {
+            researchWindow.makeKeyAndOrderFront(nil)
+            NSApp.activate(ignoringOtherApps: true)
+            return
+        }
         guard let url = URL(string: "https://new-markets-canary.vercel.app/private") else { return }
-        NSWorkspace.shared.open(url)
+        let panel = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 1180, height: 780),
+                             styleMask: [.titled, .closable, .miniaturizable, .resizable],
+                             backing: .buffered, defer: false)
+        panel.title = "NSE Research · Owner Workspace"
+        panel.center()
+        let browser = WKWebView(frame: panel.contentView?.bounds ?? .zero)
+        browser.autoresizingMask = [.width, .height]
+        panel.contentView = browser
+        self.researchWindow = panel
+        browser.load(URLRequest(url: url, cachePolicy: .reloadIgnoringLocalCacheData))
+        panel.makeKeyAndOrderFront(nil)
+        NSApp.activate(ignoringOtherApps: true)
     }
 
     @objc private func lock(_ sender: Any?) {

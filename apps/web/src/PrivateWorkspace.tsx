@@ -1,4 +1,5 @@
 import React, {useState} from "react";
+import {CompanyEvidence} from "./CompanyEvidence";
 import "./public-shell.css";
 
 interface Quote {
@@ -19,6 +20,13 @@ interface Quote {
   fiftyTwoWeekHigh: number | null;
   fiftyTwoWeekLow: number | null;
 }
+interface Match {symbol: string; name: string | null}
+interface Technicals {
+  status: "informational"; symbol: string; asOf: string; sourceUrl: string;
+  lastClose: number; sma20: number | null; sma50: number | null;
+  volume: number | null; averageVolume30: number | null;
+  volumeVsAveragePercent: number | null; returns: Record<string, number | null>;
+}
 
 const key = "nse-private-symbols-v1";
 function saved(): string[] {
@@ -32,9 +40,13 @@ export function PrivateWorkspace() {
   const [token, setToken] = useState("");
   const [symbol, setSymbol] = useState("");
   const [quote, setQuote] = useState<Quote | null>(null);
+  const [matches, setMatches] = useState<Match[]>([]);
+  const [technicals, setTechnicals] = useState<Technicals | null>(null);
   const [state, setState] = useState("Enter your owner token to query NSE.");
   const [busy, setBusy] = useState(false);
   const [watchlist, setWatchlist] = useState(saved);
+  const [cloud, setCloud] = useState<{symbols: string[]; revision: string | null} | null>(null);
+  const [cloudReady, setCloudReady] = useState(false);
   const [view, setView] = useState(0);
 
   async function lookup(requested: string) {
@@ -43,7 +55,7 @@ export function PrivateWorkspace() {
       setState("Enter an NSE symbol and your owner token.");
       return;
     }
-    setBusy(true); setQuote(null); setState("Requesting one informational quote…");
+    setBusy(true); setQuote(null); setTechnicals(null); setMatches([]); setState("Requesting sourced observations…");
     try {
       const response = await fetch("/api/private-quote", {method: "POST", cache: "no-store",
         headers: {Authorization: `Bearer ${token}`, "Content-Type": "application/json"},
@@ -60,23 +72,86 @@ export function PrivateWorkspace() {
       }
       setSymbol(normalized);
       setQuote(payload as Quote);
-      setState("One personal, on-demand observation. No cloud watchlist or automatic refresh.");
+      setState("Personal, on-demand observation. Source dates appear below.");
+      const technicalResponse = await fetch("/api/private-technicals", {method: "POST", cache: "no-store",
+        headers: {Authorization: `Bearer ${token}`, "Content-Type": "application/json"},
+        body: JSON.stringify({symbol: normalized})});
+      if (technicalResponse.ok) {
+        const detail = await technicalResponse.json() as Technicals;
+        if (detail.status === "informational" && detail.symbol === normalized &&
+            /^\d{4}-\d\d-\d\d$/.test(detail.asOf)) setTechnicals(detail);
+      }
     } catch {setState("Network unavailable. Try again later.");}
     finally {setBusy(false);}
   }
 
-  function update(next: string[]) {
+  async function searchCompany() {
+    const query = symbol.trim();
+    if (query.length < 2 || !token) {setState("Enter a company name and owner token."); return;}
+    setBusy(true); setMatches([]); setQuote(null); setTechnicals(null);
+    try {
+      const response = await fetch("/api/private-search", {method: "POST", cache: "no-store",
+        headers: {Authorization: `Bearer ${token}`, "Content-Type": "application/json"},
+        body: JSON.stringify({query})});
+      const payload = await response.json() as {status: string; matches?: Match[]};
+      if (!response.ok || payload.status !== "informational" || !Array.isArray(payload.matches)) {
+        setState(response.status === 401 ? "Owner token rejected." : "Search unavailable."); return;
+      }
+      const valid = payload.matches.filter(item => /^[A-Z0-9][A-Z0-9&.-]{0,24}$/.test(item.symbol));
+      setMatches(valid);
+      setState(valid.length ? "Select a matching NSE symbol." : "No matching symbol. Try its exchange ticker.");
+      if (valid.length === 1) void lookup(valid[0].symbol);
+    } catch {setState("Search network unavailable.");}
+    finally {setBusy(false);}
+  }
+
+  function saveLocal(next: string[]) {
     setWatchlist(next);
     try {localStorage.setItem(key, JSON.stringify(next));} catch {setState("Browser storage unavailable.");}
+  }
+
+  async function loadCloud() {
+    if (!token) {setState("Enter your owner token first."); return;}
+    setBusy(true);
+    try {
+      const response = await fetch("/api/private-watchlist", {headers: {Authorization: `Bearer ${token}`}, cache: "no-store"});
+      const value = await response.json() as {status: string; symbols: string[]; revision: string | null};
+      if (!response.ok || value.status !== "ok" || !Array.isArray(value.symbols)) {
+        setState(response.status === 401 ? "Owner token rejected." : "Cloud watchlist unavailable."); return;
+      }
+      setCloud(value);
+      if (!watchlist.length || JSON.stringify(watchlist) === JSON.stringify(value.symbols)) {
+        saveLocal(value.symbols); setCloudReady(true); setState("Cloud watchlist synced.");
+      } else {
+        setCloudReady(false); setState("Local and cloud lists differ. Choose which copy to keep.");
+      }
+    } catch {setState("Cloud watchlist unavailable.");}
+    finally {setBusy(false);}
+  }
+
+  async function update(next: string[], forceCloud = false) {
+    if ((!cloudReady && !forceCloud) || !cloud) {saveLocal(next); setState("Saved in this browser. Load cloud to sync."); return;}
+    setBusy(true);
+    try {
+      const response = await fetch("/api/private-watchlist", {method: "PUT", cache: "no-store",
+        headers: {Authorization: `Bearer ${token}`, "Content-Type": "application/json"},
+        body: JSON.stringify({symbols: next, revision: cloud.revision})});
+      const value = await response.json() as {status: string; symbols: string[]; revision: string};
+      if (!response.ok || value.status !== "ok") {
+        setCloudReady(false); setState(response.status === 409 ? "Cloud changed elsewhere. Reload before editing." : "Cloud save failed; no local changes made."); return;
+      }
+      setCloud(value); saveLocal(value.symbols); setState("Saved across your devices.");
+    } catch {setState("Cloud save failed; no local changes made.");}
+    finally {setBusy(false);}
   }
 
   const sections = ["Company search", "Watchlist", "Market map", "Daily research brief"];
   return <div className="public-shell">
     <header className="public-head">
       <div className="public-brand"><strong>NSE Research</strong><span>Owner workspace / informational use</span></div>
-      <form className="public-search" onSubmit={event => {event.preventDefault(); void lookup(symbol);}}>
-        <label htmlFor="owner-symbol">NSE company symbol</label>
-        <input id="owner-symbol" value={symbol} autoComplete="off" placeholder="RELIANCE"
+      <form className="public-search" onSubmit={event => {event.preventDefault(); void searchCompany();}}>
+        <label htmlFor="owner-symbol">NSE company or symbol</label>
+        <input id="owner-symbol" value={symbol} autoComplete="off" placeholder="Reliance or RELIANCE"
           onChange={event => setSymbol(event.target.value)} />
         <button type="submit" disabled={busy || !token}>Search company</button>
       </form>
@@ -86,7 +161,7 @@ export function PrivateWorkspace() {
       <label htmlFor="owner-token">Owner token</label>
       <input id="owner-token" type="password" value={token} autoComplete="off"
         onChange={event => setToken(event.target.value)} placeholder="Held only until this page closes" />
-      <button type="button" onClick={() => {setToken(""); setQuote(null); setState("Locked.");}}>Lock</button>
+      <button type="button" onClick={() => {setToken(""); setQuote(null); setTechnicals(null); setCloudReady(false); setState("Locked.");}}>Lock</button>
     </div>
     <nav className="public-nav" aria-label="Private modules">
       {sections.map((title, index) => <button key={title} type="button" aria-current={view === index ? "page" : undefined}
@@ -96,6 +171,12 @@ export function PrivateWorkspace() {
       <p className="public-line">PERSONAL RESEARCH <span>NO SCHEDULED NSE COLLECTION</span></p>
       <h1>{sections[view]}</h1>
       <p role="status">{state}</p>
+      {view === 0 && matches.length > 1 && <article className="private-quote">
+        <h2>Matching symbols</h2>
+        {matches.map(item => <div className="private-row" key={item.symbol}>
+          <button type="button" onClick={() => {void lookup(item.symbol);}}>{item.symbol} · {item.name ?? "Name unverified"}</button>
+        </div>)}
+      </article>}
       {view === 0 && quote && <article className="private-quote">
         <h2>{quote.symbol}</h2>
         <div className="private-price">₹{quote.price.toLocaleString("en-IN")}</div>
@@ -111,14 +192,29 @@ export function PrivateWorkspace() {
           <div><span>52-week range</span><strong>{quote.fiftyTwoWeekLow === null || quote.fiftyTwoWeekHigh === null ? "Unavailable" : `₹${quote.fiftyTwoWeekLow}–₹${quote.fiftyTwoWeekHigh}`}</strong></div>
         </div>
         <p><a href={quote.sourceUrl} target="_blank" rel="noreferrer">NSE MCP source</a></p>
-        <p>Market cap, sector share, financials, deals, and thesis require sourced evidence.</p>
-        <button type="button" disabled={watchlist.includes(quote.symbol)} onClick={() => update([...watchlist, quote.symbol])}>Save symbol locally</button>
+        {technicals && <section className="private-technical">
+          <h3>Price and volume analysis · {technicals.asOf}</h3>
+          <div className="public-table">
+            <div><span>20 / 50 day averages</span><strong>{technicals.sma20?.toFixed(2) ?? "Unavailable"} / {technicals.sma50?.toFixed(2) ?? "Unavailable"}</strong></div>
+            <div><span>Volume vs 30 day average</span><strong>{technicals.volumeVsAveragePercent?.toFixed(2) ?? "Unavailable"}%</strong></div>
+            {Object.entries(technicals.returns).map(([period, value]) => <div key={period}><span>{period} return</span><strong>{value === null ? "Unavailable" : `${value}%`}</strong></div>)}
+          </div>
+          <a href={technicals.sourceUrl} target="_blank" rel="noreferrer">NSE Bhavcopy source</a>
+        </section>}
+        <CompanyEvidence key={quote.symbol} symbol={quote.symbol} price={quote.price} priceAsOf={quote.asOf} />
+        <button type="button" disabled={busy || watchlist.includes(quote.symbol)} onClick={() => {void update([...watchlist, quote.symbol]);}}>Save to watchlist</button>
       </article>}
       {view === 1 && <article className="private-quote">
-        <p>Symbols stay in this browser. Quotes load only when selected.</p>
+        <p>Only symbols sync. Holdings remain encrypted on your Mac.</p>
+        <button type="button" disabled={busy || !token} onClick={() => {void loadCloud();}}>Load cloud watchlist</button>
+        <p>{cloudReady ? "Cloud synced" : "Browser copy only"}</p>
+        {cloud && !cloudReady && <div className="private-row">
+          <button type="button" onClick={() => {saveLocal(cloud.symbols); setCloudReady(true); setState("Using cloud copy.");}}>Use cloud copy</button>
+          <button type="button" onClick={() => {void update(watchlist, true);}}>Upload browser copy</button>
+        </div>}
         {watchlist.length ? watchlist.map(entry => <div className="private-row" key={entry}>
           <button type="button" onClick={() => {setSymbol(entry); setView(0); void lookup(entry);}}>{entry}</button>
-          <button type="button" aria-label={`Remove ${entry}`} onClick={() => update(watchlist.filter(v => v !== entry))}>Remove</button>
+          <button type="button" disabled={busy} aria-label={`Remove ${entry}`} onClick={() => {void update(watchlist.filter(v => v !== entry));}}>Remove</button>
         </div>) : <p>No saved symbols.</p>}
         <p>Automated market alerts await source permission.</p>
       </article>}
