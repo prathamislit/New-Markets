@@ -29,14 +29,12 @@ Browser tests require Playwright's browser binaries. Install them with `pnpm exe
 `@nse/portfolio` validates manual positions and CSV imports. Its local store
 encrypts snapshots with AES-256-GCM, writes a private encrypted backup before
 replacement, and requires explicit `restoreBackup()` after corruption. It never
-loads a backup silently. Build the local Dock app on macOS:
+loads a backup silently. The local Dock app remains blocked. The ad-hoc
+Keychain helper returned `errSecMissingEntitlement (-34018)` on the user's Mac.
+`mac-helper/native/build-app.sh` exits before emitting an app until an
+Apple-provisioned device-only Keychain implementation is verified.
 
-```sh
-sh mac-helper/native/build-app.sh
-open 'mac-helper/native/dist/NSE Portfolio.app'
-```
-
-The bundle contains AppKit, Node, the local CLI, and a Keychain helper. It
+The intended bundle contains AppKit, Node, the local CLI, and a Keychain helper. It
 defaults to `~/Library/Application Support/NSE Research Workspace/holdings.enc`.
 Manual entry and CSV preview/import run locally. Position data enters the CLI
 through standard input, never command arguments. The helper creates a
