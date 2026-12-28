@@ -1,0 +1,308 @@
+import AppKit
+import Foundation
+import UniformTypeIdentifiers
+
+private struct Position: Decodable {
+    let issuerId: String
+    let symbol: String
+    let industry: String
+    let quantity: Int
+    let averageCostInr: Double
+}
+
+private struct Snapshot: Decodable {
+    let schemaVersion: Int
+    let updatedAt: String
+    let positions: [Position]
+}
+
+private enum LocalRunner {
+    static func run(_ request: [String: Any]) throws -> Data {
+        guard let executable = Bundle.main.resourceURL?.appendingPathComponent("portfolio-runner"),
+              FileManager.default.isExecutableFile(atPath: executable.path) else {
+            throw RunnerError.unavailable
+        }
+        let body = try JSONSerialization.data(withJSONObject: request)
+        guard body.count <= 2_000_000 else { throw RunnerError.failed }
+        let process = Process()
+        process.executableURL = executable
+        process.arguments = []
+        process.environment = ["HOME": NSHomeDirectory(), "TMPDIR": NSTemporaryDirectory()]
+        let input = Pipe()
+        let output = Pipe()
+        let errors = Pipe()
+        process.standardInput = input
+        process.standardOutput = output
+        process.standardError = errors
+        try process.run()
+        DispatchQueue.global(qos: .utility).asyncAfter(deadline: .now() + 10) {
+            if process.isRunning { process.terminate() }
+        }
+        input.fileHandleForWriting.write(body)
+        input.fileHandleForWriting.closeFile()
+        var data = Data()
+        while let part = try output.fileHandleForReading.read(upToCount: 65_536), !part.isEmpty {
+            data.append(part)
+            if data.count > 2_000_000 {
+                process.terminate()
+                throw RunnerError.failed
+            }
+        }
+        _ = errors.fileHandleForReading.readDataToEndOfFile()
+        process.waitUntilExit()
+        guard process.terminationStatus == 0, data.count <= 2_000_000 else {
+            throw RunnerError.failed
+        }
+        return data
+    }
+
+    enum RunnerError: LocalizedError {
+        case unavailable, failed
+        var errorDescription: String? {
+            switch self {
+            case .unavailable: "Local helper unavailable. Rebuild the app."
+            case .failed: "Operation failed. Check inputs and unlocked Keychain."
+            }
+        }
+    }
+}
+
+@MainActor private final class PortfolioController: NSObject, NSApplicationDelegate,
+    NSTableViewDataSource, NSTableViewDelegate {
+    private var window: NSWindow!
+    private var table: NSTableView!
+    private var status: NSTextField!
+    private var positions: [Position] = []
+    private var fields: [NSTextField] = []
+    private var buttons: [NSButton] = []
+    private var busy = false
+
+    func applicationDidFinishLaunching(_ notification: Notification) {
+        NSApp.setActivationPolicy(.regular)
+        let menu = NSMenu()
+        let appItem = NSMenuItem()
+        menu.addItem(appItem)
+        let appMenu = NSMenu()
+        appMenu.addItem(withTitle: "Quit NSE Portfolio", action: #selector(NSApplication.terminate(_:)), keyEquivalent: "q")
+        appItem.submenu = appMenu
+        NSApp.mainMenu = menu
+
+        window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 850, height: 570),
+                          styleMask: [.titled, .closable, .miniaturizable, .resizable],
+                          backing: .buffered, defer: false)
+        window.title = "NSE Research · Private Portfolio"
+        window.center()
+        window.contentView = makeContent()
+        window.makeKeyAndOrderFront(nil)
+        NSApp.activate(ignoringOtherApps: true)
+        NSWorkspace.shared.notificationCenter.addObserver(self, selector: #selector(refresh(_:)),
+            name: NSWorkspace.didWakeNotification, object: nil)
+        refresh(nil)
+    }
+
+    func applicationWillTerminate(_ notification: Notification) {
+        NSWorkspace.shared.notificationCenter.removeObserver(self)
+    }
+
+    func applicationShouldTerminateAfterLastWindowClosed(_ sender: NSApplication) -> Bool { true }
+    func numberOfRows(in tableView: NSTableView) -> Int { positions.count }
+
+    func tableView(_ tableView: NSTableView, viewFor column: NSTableColumn?, row: Int) -> NSView? {
+        guard let column, positions.indices.contains(row) else { return nil }
+        let position = positions[row]
+        let value: String
+        switch column.identifier.rawValue {
+        case "symbol": value = position.symbol + "  ·  " + position.issuerId
+        case "industry": value = position.industry
+        case "quantity": value = position.quantity.formatted()
+        default: value = position.averageCostInr.formatted(.number.precision(.fractionLength(2)))
+        }
+        let text = NSTextField(labelWithString: value)
+        text.font = .monospacedSystemFont(ofSize: 12, weight: .regular)
+        text.textColor = .white
+        text.lineBreakMode = .byTruncatingTail
+        return text
+    }
+
+    private func label(_ text: String, size: CGFloat = 12, color: NSColor = .white) -> NSTextField {
+        let view = NSTextField(labelWithString: text)
+        view.font = .monospacedSystemFont(ofSize: size, weight: .medium)
+        view.textColor = color
+        return view
+    }
+
+    private func button(_ title: String, action: Selector) -> NSButton {
+        let view = NSButton(title: title, target: self, action: action)
+        buttons.append(view)
+        return view
+    }
+
+    private func makeContent() -> NSView {
+        let root = NSView()
+        root.wantsLayer = true
+        root.layer?.backgroundColor = NSColor(calibratedRed: 0.055, green: 0.075, blue: 0.085, alpha: 1).cgColor
+        let header = NSStackView(views: [label("NSE / PRIVATE PORTFOLIO", size: 18),
+                                         label("MAC ONLY", size: 11, color: .systemYellow)])
+        header.orientation = .horizontal
+        header.distribution = .equalSpacing
+        status = label("Opening local portfolio…", color: .secondaryLabelColor)
+        let controls = NSStackView(views: [status, button("Refresh", action: #selector(refresh(_:))),
+                                           button("Restore Backup…", action: #selector(restoreBackup(_:))),
+                                           button("Import CSV…", action: #selector(importCSV(_:)))])
+        controls.orientation = .horizontal
+        controls.distribution = .fill
+        controls.spacing = 12
+        status.setContentHuggingPriority(.defaultLow, for: .horizontal)
+
+        table = NSTableView()
+        table.headerView = NSTableHeaderView()
+        table.rowHeight = 34
+        table.backgroundColor = .clear
+        table.gridStyleMask = .solidHorizontalGridLineMask
+        table.gridColor = NSColor.white.withAlphaComponent(0.12)
+        for (id, title, width) in [("symbol", "ISSUER", 240.0), ("industry", "INDUSTRY", 245.0),
+                                   ("quantity", "SHARES", 100.0), ("cost", "AVG COST ₹", 140.0)] {
+            let column = NSTableColumn(identifier: NSUserInterfaceItemIdentifier(id))
+            column.title = title
+            column.width = width
+            table.addTableColumn(column)
+        }
+        table.delegate = self
+        table.dataSource = self
+        let scroll = NSScrollView()
+        scroll.documentView = table
+        scroll.hasVerticalScroller = true
+        scroll.drawsBackground = false
+
+        let captions = ["Issuer ID", "NSE symbol", "Industry", "Shares", "Average cost ₹"]
+        fields = captions.map { caption in
+            let field = NSTextField()
+            field.placeholderString = caption
+            field.font = .monospacedSystemFont(ofSize: 12, weight: .regular)
+            return field
+        }
+        let entry = NSStackView(views: fields + [button("Save", action: #selector(save(_:)))])
+        entry.orientation = .horizontal
+        entry.spacing = 8
+        fields[3].widthAnchor.constraint(equalToConstant: 80).isActive = true
+        fields[4].widthAnchor.constraint(equalToConstant: 125).isActive = true
+        let stack = NSStackView(views: [header, controls, scroll,
+                                        label("ADD OR REPLACE POSITION", size: 11, color: .systemYellow),
+                                        entry,
+                                        label("CSV: issuerId,symbol,industry,quantity,averageCostInr",
+                                              size: 10, color: .secondaryLabelColor)])
+        stack.orientation = .vertical
+        stack.alignment = .leading
+        stack.spacing = 15
+        stack.translatesAutoresizingMaskIntoConstraints = false
+        root.addSubview(stack)
+        for view in [header, controls, scroll, entry] {
+            view.translatesAutoresizingMaskIntoConstraints = false
+            view.widthAnchor.constraint(equalTo: stack.widthAnchor).isActive = true
+        }
+        NSLayoutConstraint.activate([
+            stack.leadingAnchor.constraint(equalTo: root.leadingAnchor, constant: 22),
+            stack.trailingAnchor.constraint(equalTo: root.trailingAnchor, constant: -22),
+            stack.topAnchor.constraint(equalTo: root.topAnchor, constant: 22),
+            stack.bottomAnchor.constraint(equalTo: root.bottomAnchor, constant: -22),
+            scroll.heightAnchor.constraint(greaterThanOrEqualToConstant: 220)
+        ])
+        return root
+    }
+
+    private func setBusy(_ value: Bool) {
+        busy = value
+        buttons.forEach { $0.isEnabled = !value }
+    }
+
+    private func execute(_ request: [String: Any]) {
+        guard !busy else { return }
+        setBusy(true)
+        status.stringValue = "Working locally…"
+        DispatchQueue.global(qos: .userInitiated).async {
+            let result: Result<Snapshot, Error>
+            do {
+                if request["command"] as? String != "list" { _ = try LocalRunner.run(request) }
+                let data = try LocalRunner.run(["command": "list"])
+                let snapshot = try JSONDecoder().decode(Snapshot.self, from: data)
+                guard snapshot.schemaVersion == 1 else { throw LocalRunner.RunnerError.failed }
+                result = .success(snapshot)
+            } catch { result = .failure(error) }
+            DispatchQueue.main.async {
+                switch result {
+                case .success(let snapshot):
+                    self.positions = snapshot.positions
+                    self.table.reloadData()
+                    self.status.stringValue = "Stored on this Mac · \(snapshot.positions.count) positions · \(snapshot.updatedAt)"
+                case .failure(let error):
+                    self.status.stringValue = (error as? LocalizedError)?.errorDescription ?? "Local portfolio unavailable."
+                }
+                self.setBusy(false)
+            }
+        }
+    }
+
+    @objc private func refresh(_ sender: Any?) { execute(["command": "list"]) }
+
+    @objc private func save(_ sender: Any?) {
+        execute(["command": "set", "position": ["issuerId": fields[0].stringValue,
+                 "symbol": fields[1].stringValue, "industry": fields[2].stringValue,
+                 "quantity": Int(fields[3].stringValue) ?? 0,
+                 "averageCostInr": Double(fields[4].stringValue) ?? -1]])
+    }
+
+    @objc private func restoreBackup(_ sender: Any?) {
+        guard !busy else { return }
+        let confirmation = NSAlert()
+        confirmation.messageText = "Restore previous encrypted snapshot?"
+        confirmation.informativeText = "This replaces the current portfolio. No automatic recovery occurs."
+        confirmation.addButton(withTitle: "Restore")
+        confirmation.addButton(withTitle: "Cancel")
+        if confirmation.runModal() == .alertFirstButtonReturn {
+            execute(["command": "restore-backup"])
+        }
+    }
+
+    @objc private func importCSV(_ sender: Any?) {
+        guard !busy else { return }
+        let panel = NSOpenPanel()
+        panel.allowedContentTypes = [.commaSeparatedText, .plainText]
+        panel.allowsMultipleSelection = false
+        guard panel.runModal() == .OK, let url = panel.url else { return }
+        setBusy(true)
+        status.stringValue = "Previewing CSV locally…"
+        DispatchQueue.global(qos: .userInitiated).async {
+            let accessed = url.startAccessingSecurityScopedResource()
+            defer { if accessed { url.stopAccessingSecurityScopedResource() } }
+            let fileSize = (try? FileManager.default.attributesOfItem(atPath: url.path)[.size]) as? NSNumber
+            let csv = fileSize != nil && fileSize!.intValue <= 1_500_000
+                ? try? String(contentsOf: url, encoding: .utf8) : nil
+            let preview = csv.flatMap { try? LocalRunner.run(["command": "preview-csv", "csv": $0]) }
+            let snapshot = preview.flatMap { try? JSONDecoder().decode(Snapshot.self, from: $0) }
+            DispatchQueue.main.async {
+                self.setBusy(false)
+                guard let snapshot, snapshot.schemaVersion == 1 else {
+                    self.status.stringValue = "CSV preview failed. Check format and values."
+                    return
+                }
+                let confirmation = NSAlert()
+                confirmation.messageText = "Import \(snapshot.positions.count) positions?"
+                confirmation.informativeText = "This replaces your local portfolio after validation."
+                confirmation.addButton(withTitle: "Import")
+                confirmation.addButton(withTitle: "Cancel")
+                if confirmation.runModal() == .alertFirstButtonReturn, let csv {
+                    self.execute(["command": "import-csv", "csv": csv])
+                } else { self.status.stringValue = "Import cancelled." }
+            }
+        }
+    }
+}
+
+@main struct NSEPortfolioApp {
+    @MainActor static func main() {
+        let app = NSApplication.shared
+        let controller = PortfolioController()
+        app.delegate = controller
+        app.run()
+    }
+}
