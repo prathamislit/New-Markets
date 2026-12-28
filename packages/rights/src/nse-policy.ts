@@ -1,6 +1,6 @@
 import { createRightsRegistry, type ProviderRights } from "./index.ts";
 
-/** Reviewed public NSE terms do not grant this application's automated reuse. */
+/** NSE's MCP page invites individual dashboards and informational queries. */
 export const nseMcpRights: readonly ProviderRights[] = ([
   "quote", "index-weight", "index-constituents", "derived-chart", "fact",
 ] as const).map(scope => ({
@@ -9,6 +9,7 @@ export const nseMcpRights: readonly ProviderRights[] = ([
   reviewedAt: "2026-12-28T00:00:00.000Z",
   expiresAt: null,
   permits: {
+    personalQuery: true,
     collect: false, store: false, localInference: false,
     alert: false, publicDisplay: false, excerpt: false,
     publicDerivative: false,

@@ -9,6 +9,7 @@ const scopes = [
 ] as const;
 
 const uses = [
+  "personalQuery",
   "collect",
   "store",
   "localInference",

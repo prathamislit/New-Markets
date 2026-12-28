@@ -99,6 +99,10 @@ do not establish permission for this project's public redistribution,
 persistent market-data storage, or unattended collection. Those capabilities
 remain disabled pending a reviewed permission covering each exact use.
 The explicit denied registry lives in `packages/rights/src/nse-policy.ts`.
+It permits only individual, on-demand informational queries. The standalone
+`/api/private-quote` route requires `NSE_PERSONAL_QUERY_ENABLED=1` and a
+long `OWNER_QUERY_TOKEN`, returns one dated quote, and sends no public cache.
+Neither setting is provisioned. Never put the owner token in a public bundle.
 The isolated email adapter lives in `workers/scheduler/src/email.ts`; it
 does not run without reviewed alert rights and configured owner delivery.
 The independent heartbeat workflow is manual until its production endpoint
