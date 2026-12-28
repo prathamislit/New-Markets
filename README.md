@@ -24,6 +24,25 @@ pnpm dev
 
 Browser tests require Playwright's browser binaries. Install them with `pnpm exec playwright install chromium`.
 
+## Private Mac portfolio prototype
+
+`@nse/portfolio` validates manual positions and CSV imports. Its local store
+encrypts snapshots with AES-256-GCM, writes a private encrypted backup before
+replacement, and requires explicit `restoreBackup()` after corruption. It never
+loads a backup silently. On macOS, compile the Keychain helper locally:
+
+```sh
+swiftc -parse-as-library mac-helper/PortfolioKeychain.swift -o /absolute/private/path/portfolio-keychain
+```
+
+Construct `MacKeychainProvider` with that absolute binary path, then pass it to
+`LocalPortfolioStore` with a Mac-only private file path. The helper creates a
+device-bound key in the unlocked user's Keychain. Never put the key, holdings,
+or helper response in logs or hosted routes. The device-bound key cannot
+migrate to another Mac. Encrypted backups only recover prior versions on this
+Mac; device-loss recovery needs a separate design. The Dock UI, live Keychain roundtrip, SQLite
+integration, sleep/wake recovery, and network isolation check remain pending.
+
 ## Project layout
 
 | Directory | Responsibility |

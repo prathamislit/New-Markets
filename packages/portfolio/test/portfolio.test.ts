@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import {mkdtemp, readFile, stat, rm, chmod, symlink} from "node:fs/promises";
+import {mkdtemp, readFile, stat, rm, chmod, symlink, writeFile} from "node:fs/promises";
 import {tmpdir} from "node:os";
 import {join} from "node:path";
 import {randomBytes} from "node:crypto";
@@ -45,8 +45,13 @@ test("local store roundtrips privately with atomic replacement",async()=>{
     assert.equal((await stat(join(dir,"private"))).mode & 0o777,0o700);
     await store.save(setPosition(snapshot,{...snapshot.positions[0],quantity:11},at));
     assert.equal((await store.load())?.positions[1].quantity,11);
+    assert.deepEqual(await new LocalPortfolioStore(path+".backup",keys).load(),snapshot);
     assert.equal((await readFile(path,"utf8")).includes("issuer-one"),false);
     await assert.rejects(new LocalPortfolioStore(path,{getKey:async()=>randomBytes(32)}).load());
+    await writeFile(path,"tampered");
+    await assert.rejects(store.load());
+    assert.deepEqual(await store.restoreBackup(),snapshot);
+    assert.deepEqual(await store.load(),snapshot);
   } finally {await rm(dir,{recursive:true,force:true});}
 });
 

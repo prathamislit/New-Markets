@@ -45,16 +45,38 @@ export class LocalPortfolioStore {
 
   async load(): Promise<PortfolioSnapshot | null> {
     const key=keyBytes(await this.keys.getKey());
+    return this.readSnapshot(this.path,key);
+  }
+
+  private async readSnapshot(path:string,key:Buffer): Promise<PortfolioSnapshot | null> {
     let status;
-    try {status=await lstat(this.path);} catch (error) {
+    try {status=await lstat(path);} catch (error) {
       if ((error as NodeJS.ErrnoException).code==="ENOENT") return null;
       throw error;
     }
     if (!status.isFile() || status.isSymbolicLink()) throw new TypeError("Portfolio path must be a regular file");
     if ((status.mode & 0o077)!==0) throw new Error("Portfolio file permissions are too broad");
-    const content=await readFile(this.path,"utf8");
-    if (Buffer.byteLength(content)>2_000_000) throw new RangeError("Portfolio file exceeds size limit");
+    if (status.size>2_000_000) throw new RangeError("Portfolio file exceeds size limit");
+    const content=await readFile(path,"utf8");
     return decrypt(JSON.parse(content),key);
+  }
+
+  private async atomicWrite(path:string,content:string):Promise<void> {
+    const directory=dirname(path);
+    const temp=join(directory,`.${basename(path)}.${randomUUID()}.tmp`);
+    let handle;
+    try {
+      handle=await open(temp,"wx",0o600);
+      await handle.writeFile(content);
+      await handle.sync();
+      await handle.close();handle=undefined;
+      await rename(temp,path);
+      const parent=await open(directory,"r");
+      try {await parent.sync();} finally {await parent.close();}
+    } finally {
+      if (handle) await handle.close();
+      await rm(temp,{force:true});
+    }
   }
 
   async save(snapshot: PortfolioSnapshot): Promise<void> {
@@ -62,19 +84,23 @@ export class LocalPortfolioStore {
     const key=keyBytes(await this.keys.getKey());
     const directory=dirname(this.path);
     await mkdir(directory,{recursive:true,mode:0o700});
-    const temp=join(directory,`.${basename(this.path)}.${randomUUID()}.tmp`);
-    let handle;
-    try {
-      handle=await open(temp,"wx",0o600);
-      await handle.writeFile(JSON.stringify(encrypt(verified,key)));
-      await handle.sync();
-      await handle.close();handle=undefined;
-      await rename(temp,this.path);
-      const parent=await open(directory,"r");
-      try {await parent.sync();} finally {await parent.close();}
-    } finally {
-      if (handle) await handle.close();
-      await rm(temp,{force:true});
+    const folder=await lstat(directory);
+    if (!folder.isDirectory() || folder.isSymbolicLink() || (folder.mode&0o077)!==0)
+      throw new Error("Portfolio directory must be private");
+    const previous=await this.readSnapshot(this.path,key);
+    if (previous!==null) {
+      const existing=await readFile(this.path,"utf8");
+      await this.atomicWrite(this.path+".backup",existing);
     }
+    await this.atomicWrite(this.path,JSON.stringify(encrypt(verified,key)));
+  }
+
+  /** Explicit recovery preserves the damaged primary until the backup validates. */
+  async restoreBackup():Promise<PortfolioSnapshot> {
+    const key=keyBytes(await this.keys.getKey());
+    const backup=await this.readSnapshot(this.path+".backup",key);
+    if (backup===null) throw new Error("Portfolio backup unavailable");
+    await this.atomicWrite(this.path,await readFile(this.path+".backup","utf8"));
+    return backup;
   }
 }
