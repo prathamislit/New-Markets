@@ -29,7 +29,9 @@ jobs:
       - run: pnpm typecheck
       - run: pnpm test
       - name: Verify Mac-local portfolio import contracts
-        run: python3 -m unittest discover -s mac-helper/tests -v
+        run: |
+          python3 -m unittest discover -s mac-helper/tests -v
+          node --experimental-strip-types --test mac-helper/tests/portfolio-cli.test.ts
       - name: Replay fixed collector fixtures with different wall clocks
         shell: bash
         run: |

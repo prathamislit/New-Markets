@@ -29,19 +29,34 @@ Browser tests require Playwright's browser binaries. Install them with `pnpm exe
 `@nse/portfolio` validates manual positions and CSV imports. Its local store
 encrypts snapshots with AES-256-GCM, writes a private encrypted backup before
 replacement, and requires explicit `restoreBackup()` after corruption. It never
-loads a backup silently. On macOS, compile the Keychain helper locally:
+loads a backup silently. Build the local Dock app on macOS:
 
 ```sh
-swiftc -parse-as-library mac-helper/PortfolioKeychain.swift -o /absolute/private/path/portfolio-keychain
+sh mac-helper/native/build-app.sh
+open 'mac-helper/native/dist/NSE Portfolio.app'
 ```
 
-Construct `MacKeychainProvider` with that absolute binary path, then pass it to
-`LocalPortfolioStore` with a Mac-only private file path. The helper creates a
-device-bound key in the unlocked user's Keychain. Never put the key, holdings,
-or helper response in logs or hosted routes. The device-bound key cannot
-migrate to another Mac. Encrypted backups only recover prior versions on this
-Mac; device-loss recovery needs a separate design. The Dock UI, live Keychain roundtrip, SQLite
-integration, sleep/wake recovery, and network isolation check remain pending.
+The bundle contains AppKit, Node, the local CLI, and a Keychain helper. It
+defaults to `~/Library/Application Support/NSE Research Workspace/holdings.enc`.
+Manual entry and CSV preview/import run locally. Position data enters the CLI
+through standard input, never command arguments. The helper creates a
+device-bound key in the unlocked user's Keychain. Never log its response.
+The device-bound key cannot migrate to another Mac. Encrypted backups only
+recover prior versions on this Mac; device-loss recovery needs a separate
+design. The app refreshes on wake, but risk alerts require verified fresh
+prices and remain disabled. Live GUI launch, Keychain roundtrip, network
+isolation, and SQLite integration remain unverified or unfinished. The
+sandboxed build environment blocks LaunchServices and Keychain operations.
+
+An isolated Keychain check can run in a normal Mac user session:
+
+```sh
+swiftc -DPORTFOLIO_KEYCHAIN_TEST -parse-as-library mac-helper/PortfolioKeychain.swift mac-helper/tests/PortfolioKeychainIntegration.swift -o /tmp/nse-keychain-check
+/tmp/nse-keychain-check
+```
+
+It creates and deletes only a uniquely named test item. The main key is never
+read by this check. Do not promote the Mac app as operational before it passes.
 
 ## Project layout
 
@@ -71,3 +86,5 @@ and [data policy](https://www.nseindia.in/static/market-data/nse-data-policy)
 do not establish permission for this project's public redistribution,
 persistent market-data storage, or unattended collection. Those capabilities
 remain disabled pending a reviewed permission covering each exact use.
+The independent heartbeat workflow is manual until its production endpoint
+and credentials are configured. No unattended collection claim applies yet.

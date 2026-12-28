@@ -1,8 +1,6 @@
 name: Independent collection heartbeat
 
 on:
-  schedule:
-    - cron: "7,37 * * * *"
   workflow_dispatch:
 
 permissions:

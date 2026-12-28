@@ -1,7 +1,9 @@
 import Foundation
 import Security
 
+#if !PORTFOLIO_KEYCHAIN_TEST
 @main
+#endif
 struct PortfolioKeychain {
     static let service = "in.pnsresearch.nse-portfolio"
     static let account = "local-portfolio-v1"
@@ -20,7 +22,7 @@ struct PortfolioKeychain {
         }
     }
 
-    static func getOrCreate() throws -> Data {
+    static func getOrCreate(service: String = service, account: String = account) throws -> Data {
         let query: [String: Any] = [
             kSecClass as String: kSecClassGenericPassword,
             kSecAttrService as String: service,
@@ -31,11 +33,11 @@ struct PortfolioKeychain {
         var found: CFTypeRef?
         let status = SecItemCopyMatching(query as CFDictionary, &found)
         if status == errSecSuccess, let data = found as? Data, data.count == 32 { return data }
-        guard status == errSecItemNotFound else { throw KeyError.unavailable }
+        guard status == errSecItemNotFound else { throw KeyError.unavailable(status) }
 
         var bytes = [UInt8](repeating: 0, count: 32)
         guard SecRandomCopyBytes(kSecRandomDefault, bytes.count, &bytes) == errSecSuccess else {
-            throw KeyError.unavailable
+            throw KeyError.unavailable(errSecNotAvailable)
         }
         let item: [String: Any] = [
             kSecClass as String: kSecClassGenericPassword,
@@ -47,12 +49,14 @@ struct PortfolioKeychain {
         let added = SecItemAdd(item as CFDictionary, nil)
         if added == errSecDuplicateItem {
             found = nil
-            if SecItemCopyMatching(query as CFDictionary, &found) == errSecSuccess,
+            let retry = SecItemCopyMatching(query as CFDictionary, &found)
+            if retry == errSecSuccess,
                let data = found as? Data, data.count == 32 { return data }
+            throw KeyError.unavailable(retry)
         }
-        guard added == errSecSuccess else { throw KeyError.unavailable }
+        guard added == errSecSuccess else { throw KeyError.unavailable(added) }
         return Data(bytes)
     }
 
-    enum KeyError: Error { case unavailable }
+    enum KeyError: Error { case unavailable(OSStatus) }
 }
