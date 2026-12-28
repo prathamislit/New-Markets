@@ -98,5 +98,8 @@ and [data policy](https://www.nseindia.in/static/market-data/nse-data-policy)
 do not establish permission for this project's public redistribution,
 persistent market-data storage, or unattended collection. Those capabilities
 remain disabled pending a reviewed permission covering each exact use.
+The explicit denied registry lives in `packages/rights/src/nse-policy.ts`.
+The isolated email adapter lives in `workers/scheduler/src/email.ts`; it
+does not run without reviewed alert rights and configured owner delivery.
 The independent heartbeat workflow is manual until its production endpoint
 and credentials are configured. No unattended collection claim applies yet.
