@@ -47,13 +47,27 @@ prices and remain disabled. The packaged CLI passed a real encrypted
 write/read roundtrip. Its GUI opened and exposed the unlock controls.
 An unlocked GUI save and wake refresh remain unverified.
 
-Build with `sh mac-helper/native/build-app.sh`. The unsigned app appears in
+Build with `sh mac-helper/native/build-app.sh`. The ad hoc signed app appears in
 `dist/NSE Research.app`. This machine required the macOS 26.5 SDK because
 its current SDK and Swift compiler were mismatched. Move the app into
 Applications manually, then open it from Finder. The "Open Research" button
-opens the cloud-backed private page; its token is entered separately.
+opens the private workspace inside a second Mac window. Its owner token is
+entered separately. Reopen the rebuilt bundle after replacing an older Dock
+copy; the app is not installed automatically.
 
-An isolated Keychain check can run in a normal Mac user session:
+Company-name search uses a selected issuer alias list and NSE's symbol search.
+It does not yet cover every issuer name. On-demand price and volume analysis
+comes from NSE's Bhavcopy MCP, with its trading date shown. The evidence panel
+accepts owner-entered filing links and period-aligned numbers; market cap and
+industry share calculations remain unavailable until those inputs exist.
+News and deals need dated source links. No automated news ingestion is present.
+
+The private watchlist uses a Vercel Blob private store on the Hobby plan. Only
+symbols are stored. Enter the owner token, select Watchlist, and load the cloud
+copy. Resolve any browser/cloud difference before editing. Changes use the
+Blob revision to reject stale device writes. Holdings never sync to Vercel.
+
+For legacy Keychain migration, an isolated check can run locally:
 
 ```sh
 swiftc -DPORTFOLIO_KEYCHAIN_TEST -parse-as-library mac-helper/PortfolioKeychain.swift mac-helper/tests/PortfolioKeychainIntegration.swift -o /tmp/nse-keychain-check

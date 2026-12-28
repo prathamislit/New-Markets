@@ -19,7 +19,7 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: 22.23.1
-      - name: Build and verify unsigned Dock app
+      - name: Build and verify ad hoc signed Dock app
         run: |
           sh mac-helper/native/build-app.sh
           codesign --verify --deep --strict 'dist/NSE Research.app'
