@@ -109,7 +109,9 @@ The explicit denied registry lives in `packages/rights/src/nse-policy.ts`.
 It permits only individual, on-demand informational queries. The standalone
 `/api/private-quote` route requires `NSE_PERSONAL_QUERY_ENABLED=1` and a
 long `OWNER_QUERY_TOKEN`, returns one dated quote, and sends no public cache.
-Neither setting is provisioned. Never put the owner token in a public bundle.
+Both production settings are provisioned. The token remains in an ignored,
+private local file. Never put it in a public bundle or URL. Run
+`python3 scripts/verify-owner-quote.py` for an authenticated deployed check.
 The `/private` view accepts the token for one browser session. It searches
 one symbol on demand and saves watchlist symbols in that browser only.
 The isolated email adapter lives in `workers/scheduler/src/email.ts`; it
