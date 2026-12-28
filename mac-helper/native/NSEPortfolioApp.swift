@@ -281,6 +281,7 @@ private enum LocalRunner {
                              styleMask: [.titled, .closable, .miniaturizable, .resizable],
                              backing: .buffered, defer: false)
         panel.title = "NSE Research · Owner Workspace"
+        panel.isReleasedWhenClosed = false
         panel.center()
         let browser = WKWebView(frame: panel.contentView?.bounds ?? .zero)
         browser.autoresizingMask = [.width, .height]

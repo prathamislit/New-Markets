@@ -30,3 +30,20 @@ it("queries only after token entry and keeps credentials ephemeral", async () =>
   fireEvent.click(screen.getByRole("button", {name: "Lock"}));
   expect(screen.queryByText("₹100")).toBeNull();
 });
+
+it("uploads an existing browser list and enables cloud sync", async () => {
+  localStorage.setItem("nse-private-symbols-v1", JSON.stringify(["RELIANCE"]));
+  const fetcher = vi.fn().mockImplementation((_url: string, options: RequestInit) =>
+    Promise.resolve(Response.json(options?.method === "PUT" ?
+      {status: "ok", symbols: ["RELIANCE"], revision: "new-revision"} :
+      {status: "ok", symbols: [], revision: null})));
+  vi.stubGlobal("fetch", fetcher);
+  render(<PrivateWorkspace />);
+  fireEvent.change(screen.getByLabelText("Owner token"), {target: {value: "test-owner-token"}});
+  fireEvent.click(screen.getByRole("button", {name: /Watchlist/}));
+  fireEvent.click(screen.getByRole("button", {name: "Load cloud watchlist"}));
+  await waitFor(() => expect(screen.getByRole("button", {name: "Upload browser copy"})).toBeTruthy());
+  fireEvent.click(screen.getByRole("button", {name: "Upload browser copy"}));
+  await waitFor(() => expect(screen.getByText("Cloud synced")).toBeTruthy());
+  expect(fetcher).toHaveBeenCalledWith("/api/private-watchlist", expect.objectContaining({method: "PUT"}));
+});

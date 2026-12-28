@@ -140,7 +140,7 @@ export function PrivateWorkspace() {
       if (!response.ok || value.status !== "ok") {
         setCloudReady(false); setState(response.status === 409 ? "Cloud changed elsewhere. Reload before editing." : "Cloud save failed; no local changes made."); return;
       }
-      setCloud(value); saveLocal(value.symbols); setState("Saved across your devices.");
+      setCloud(value); saveLocal(value.symbols); setCloudReady(true); setState("Saved across your devices.");
     } catch {setState("Cloud save failed; no local changes made.");}
     finally {setBusy(false);}
   }
