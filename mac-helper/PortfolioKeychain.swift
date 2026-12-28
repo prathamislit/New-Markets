@@ -23,8 +23,10 @@ struct PortfolioKeychain {
     }
 
     static func getOrCreate(service: String = service, account: String = account) throws -> Data {
+        // macOS applies kSecAttrAccessible only in the data protection keychain.
         let query: [String: Any] = [
             kSecClass as String: kSecClassGenericPassword,
+            kSecUseDataProtectionKeychain as String: true,
             kSecAttrService as String: service,
             kSecAttrAccount as String: account,
             kSecReturnData as String: true,
@@ -41,6 +43,7 @@ struct PortfolioKeychain {
         }
         let item: [String: Any] = [
             kSecClass as String: kSecClassGenericPassword,
+            kSecUseDataProtectionKeychain as String: true,
             kSecAttrService as String: service,
             kSecAttrAccount as String: account,
             kSecAttrAccessible as String: kSecAttrAccessibleWhenUnlockedThisDeviceOnly,

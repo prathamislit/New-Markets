@@ -16,6 +16,7 @@ struct PortfolioKeychainIntegration {
         let account = "isolated-test"
         let lookup: [String: Any] = [
             kSecClass as String: kSecClassGenericPassword,
+            kSecUseDataProtectionKeychain as String: true,
             kSecAttrService as String: service,
             kSecAttrAccount as String: account
         ]
