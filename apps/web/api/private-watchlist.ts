@@ -1,5 +1,42 @@
+import {createHash, timingSafeEqual} from "node:crypto";
+
+const privateHeaders = {"Cache-Control": "private, no-store, max-age=0", Vary: "Authorization"};
+const bhavcopyEndpoint = "https://mcp.nseindia.in/bhavcopy/cm/mcp";
+const validSymbol = /^[A-Z0-9][A-Z0-9&.-]{0,24}$/;
+
+function authorized(request: Request, env: Record<string, string | undefined>): boolean {
+  if (env.NSE_PERSONAL_QUERY_ENABLED !== "1" || !env.OWNER_QUERY_TOKEN || env.OWNER_QUERY_TOKEN.length < 32) return false;
+  const header = request.headers.get("Authorization");
+  if (!header?.startsWith("Bearer ")) return false;
+  const actual = createHash("sha256").update(header.slice(7)).digest();
+  const expected = createHash("sha256").update(env.OWNER_QUERY_TOKEN).digest();
+  return timingSafeEqual(actual, expected);
+}
+
+async function input(request: Request, limit = 256): Promise<Record<string, unknown> | null> {
+  if (Number(request.headers.get("Content-Length") ?? 0) > limit) return null;
+  try {
+    const reader = request.body?.getReader();
+    if (!reader) return null;
+    const chunks: Uint8Array[] = [];
+    let length = 0;
+    try {
+      while (true) {
+        const chunk = await reader.read();
+        if (chunk.done) break;
+        length += chunk.value.length;
+        if (length > limit) return null;
+        chunks.push(chunk.value);
+      }
+    } finally {void reader.cancel().catch(() => {});}
+    const body = Buffer.concat(chunks).toString("utf8");
+    const value: unknown = JSON.parse(body);
+    return value !== null && typeof value === "object" && !Array.isArray(value) ? value as Record<string, unknown> : null;
+  } catch { return null; }
+}
+
+
 import {BlobPreconditionFailedError, get, put} from "@vercel/blob";
-import {authorized, input, privateHeaders, validSymbol} from "./private-mcp";
 
 const pathname = "owner/watchlist-v1.json";
 type Read = {symbols: string[]; revision: string | null};
